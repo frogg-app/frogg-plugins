@@ -11,6 +11,7 @@ import { inviteUrl } from "./format.ts";
 import { DiscordToFrogg, forwardBacklog } from "./interactions.ts";
 import { registerAgentTools } from "./agent-tool-handlers.ts";
 import { StateStore } from "./state.ts";
+import { ListenerSupervisor } from "./listener.ts";
 
 type Phase =
   | { kind: "unconfigured"; missing: string[] }
@@ -42,7 +43,10 @@ export default async function activate(ctx: PluginContext): Promise<void> {
     ctx.ui?.setBadge("discord", next.kind === "connected" ? null : next.kind === "connecting" ? "…" : "!");
   };
 
+  const listener = new ListenerSupervisor(ctx);
+
   const stop = async () => {
+    listener.stop();
     const r = running;
     running = null;
     if (!r) return;
@@ -53,7 +57,8 @@ export default async function activate(ctx: PluginContext): Promise<void> {
 
   const start = async () => {
     await stop();
-    const result = readConfig(await ctx.settings.all());
+    const raw = await ctx.settings.all();
+    const result = readConfig(raw);
     if (!result.ok) {
       config = null;
       setPhase({ kind: "unconfigured", missing: result.missing });
@@ -63,6 +68,11 @@ export default async function activate(ctx: PluginContext): Promise<void> {
     const cfg = result.config;
     config = cfg;
     setPhase({ kind: "connecting" });
+    try {
+      listener.start(raw, cfg.botToken);
+    } catch (err) {
+      ctx.log.warn("discord: listener not started", { error: String(err) });
+    }
 
     const intents = [GatewayIntentBits.Guilds];
     if (cfg.readThreadMessages) intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
@@ -140,7 +150,7 @@ export default async function activate(ctx: PluginContext): Promise<void> {
   registerAgentTools(ctx, state, () =>
     running?.ready && config ? { client: running.ready, config } : null,
   );
-  ctx.rpc?.handle("panel.discord.render", () => ({ kind: "markdown", markdown: panelMarkdown(phase, config, ctx) }));
+  ctx.rpc?.handle("panel.discord.render", () => ({ kind: "markdown", markdown: panelMarkdown(phase, config, ctx, listener) }));
   ctx.rpc?.handle("discord.reconnect", async () => {
     await start();
     ctx.ui?.notify(phase.kind === "connected" ? "Discord reconnected" : "Discord: see the Discord panel", phase.kind === "connected" ? "success" : "warning");
@@ -157,7 +167,7 @@ export default async function activate(ctx: PluginContext): Promise<void> {
   void start().catch((err) => ctx.log.error("discord: start failed", { error: String(err) }));
 }
 
-function panelMarkdown(phase: Phase, config: DiscordConfig | null, ctx: PluginContext): string {
+function panelMarkdown(phase: Phase, config: DiscordConfig | null, ctx: PluginContext, listener: ListenerSupervisor): string {
   const lines: string[] = ["## Discord"];
   switch (phase.kind) {
     case "unconfigured":
@@ -187,6 +197,9 @@ function panelMarkdown(phase: Phase, config: DiscordConfig | null, ctx: PluginCo
       "",
       `Allowlisted users: ${config.allowedUserIds.size} · Threads: ${config.threads === "all" ? "every agent" : "agents started from Discord"}`,
     );
+  }
+  if (listener.status !== "off") {
+    lines.push("", `Listener: **${listener.status}**${listener.lastError ? ` (${listener.lastError})` : ""}`);
   }
   return lines.join("\n");
 }

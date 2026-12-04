@@ -10,6 +10,7 @@
   "entry": { "daemon": "dist/daemon.js" },
   "capabilities": [
     "network",
+    "process.spawn",
     "settings.store",
     "ui.contribute",
     "rpc",
@@ -144,6 +145,44 @@
           { "value": "4320", "label": "3 days" },
           { "value": "10080", "label": "1 week" }
         ]
+      },
+      {
+        "key": "listenerEnabled",
+        "title": "Run the triage listener",
+        "type": "boolean",
+        "default": false,
+        "description": "Starts frogg-discord-listener, which runs a command when the agents channel gets a new post, a thread the bot is in gets a reply, or someone @mentions the bot. Needs the listener binary (bundled, on PATH, or at Listener path)."
+      },
+      {
+        "key": "listenerCommand",
+        "title": "Listener command",
+        "type": "string",
+        "description": "Run on each batch, without a shell; double quotes group words. Default: node scripts/discord/discord.mjs dispatch. Gets FROGG_DISCORD_TRIGGER (post, thread or mention), FROGG_DISCORD_CHANNEL_IDS and FROGG_DISCORD_MESSAGE_IDS."
+      },
+      {
+        "key": "listenerCwd",
+        "title": "Listener command directory",
+        "type": "string",
+        "description": "Working directory for the command, e.g. the triage checkout."
+      },
+      {
+        "key": "listenChannelIds",
+        "title": "Extra listened channel IDs",
+        "type": "string",
+        "description": "Comma-separated channels whose new posts also run the command, besides the agents channel."
+      },
+      {
+        "key": "listenerDebounceSeconds",
+        "title": "Listener debounce (seconds)",
+        "type": "string",
+        "default": "20",
+        "description": "Wait this long after the last post or reply before running, so follow-ups and screenshots group (capped at 90 seconds). Mentions run at once."
+      },
+      {
+        "key": "listenerPath",
+        "title": "Listener path",
+        "type": "string",
+        "description": "Full path to frogg-discord-listener if it isn't bundled or on PATH."
       }
     ]
   }

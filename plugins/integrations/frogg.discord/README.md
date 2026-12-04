@@ -130,6 +130,20 @@ Command Center forces it.
 | `presence` | boolean | `true` | Show the agent count as the bot's status |
 | `threadArchiveMinutes` | select | `1440` | Discord's auto-archive for idle threads (60, 1440, 4320, 10080) |
 
+## Triage listener (optional)
+
+With **Run the triage listener** on, the plugin runs `frogg-discord-listener` (Rust, from
+`crates/frogg-discord-listener` in the Frogg repo) beside its own connection. It runs
+**Listener command** (default `node scripts/discord/discord.mjs dispatch`) in **Listener command
+directory** when an allowlisted user posts in the agents channel (or **Extra listened channel
+IDs**), replies in a thread the bot is in, or @mentions the bot. Posts and replies wait
+**Listener debounce** seconds for follow-ups; mentions run at once. The plugin passes the token in
+the environment, writes the other listener settings to `listener.json` in its data dir, stops the
+listener with the Discord connection, and shows its state in the Discord panel. Needs the
+`process.spawn` permission and the binary: bundled at `bin/<platform>-<arch>/`, on `PATH`, or at
+**Listener path**. Without the Message Content intent it still fires; the command just can't
+read message text from the Gateway.
+
 ## Rate limits
 
 Status cards and turn progress messages are debounced per message: at most one edit every
