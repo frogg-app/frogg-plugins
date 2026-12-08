@@ -49,3 +49,17 @@ textarea.fl-input{height:auto;min-height:var(--fl-input-h);padding:9px 12px;line
 .fl-success:hover:not([aria-disabled=true]):not(:disabled){filter:brightness(1.07)}
 :root{--fl-st-todo:#8fb8ff}
 .fl-danger{background:var(--fl-st-failed);color:#2a0707;border-color:transparent}.fl-danger:hover:not(:disabled){filter:brightness(1.07)}
+/* agent working: rotating brand-gradient outline + soft pulse; static under reduced motion */
+@property --fl-a{syntax:'<angle>';inherits:false;initial-value:0deg}
+/* the host element must be positioned (the page does this for .item and .tk) */
+.fl-working::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:3;
+  background:conic-gradient(from var(--fl-a),#045b9d,#0a78c9 25%,#25b5c8 50%,#7fd9e6 62%,#0a78c9 80%,#045b9d);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+  animation:fl-spin 4s linear infinite,fl-glow 2.4s ease-in-out infinite}
+@keyframes fl-spin{to{--fl-a:360deg}}
+@keyframes fl-glow{0%,100%{opacity:.75;filter:drop-shadow(0 0 0 rgba(37,181,200,0))}50%{opacity:1;filter:drop-shadow(0 0 6px rgba(37,181,200,.45))}}
+@media (prefers-reduced-motion:reduce){.fl-working::after{animation:none;opacity:.9}}
+.fl-wk{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--fl-cyan-bright);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-wk::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--fl-cyan);box-shadow:0 0 0 0 rgba(37,181,200,.5);animation:fl-dot 1.6s ease-out infinite}
+@keyframes fl-dot{70%{box-shadow:0 0 0 6px rgba(37,181,200,0)}100%{box-shadow:0 0 0 0 rgba(37,181,200,0)}}
+@media (prefers-reduced-motion:reduce){.fl-wk::before{animation:none}}

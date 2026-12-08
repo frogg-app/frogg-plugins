@@ -146,7 +146,16 @@ with open(F + '.lock', 'a') as lk:
         for m in out.get('messages', []):
             if m.get('role') == 'reviewer': m['forwarded'] = True
     else: die(__doc__)
+    # An item's Board column follows its agent: start -> In progress, hand-over -> Review, fail/cancel -> back where it was.
+    ev = None
+    if cmd in ('state', 'addressed', 'review') and len(a) > 1: ev = {'in-progress': 'start', 'in-review': 'review', 'failed': 'end'}.get(a[1])
+    elif cmd == 'cancelled': ev = 'end'
+    ev_item = str(out.get('itemId')) if ev and isinstance(out, dict) and out.get('itemId') not in (None, 'lead') else None
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(F), prefix='.feedback.', suffix='.tmp')
     with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False); f.write('\n')
     os.chmod(tmp, 0o644); os.replace(tmp, F)
+if ev_item:
+    import subprocess
+    r = subprocess.run(['python3', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'items.py'), 'agent', ev_item, ev], capture_output=True, text=True)
+    if r.returncode: print(f'items.py agent {ev_item} {ev}: {r.stderr.strip()}', file=sys.stderr)
 print(json.dumps(out, ensure_ascii=False))

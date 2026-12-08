@@ -363,6 +363,8 @@ body.nodrop-tk,body.nodrop-tk *{cursor:not-allowed!important}
 #board{align-items:stretch}
 .bcol{min-height:calc(100vh - var(--hh,150px) - 40px);padding-bottom:12px}
 body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
+
+.item:not(.modal),.tk{position:relative}
 }
 </style>
 </head>
@@ -430,12 +432,16 @@ fetch('api/config',{cache:'no-store'}).then(r=>r.json()).then(j=>{LINK=j.agentLi
 function fsigReset(){for(const k in fsig)delete fsig[k];for(const k in sig)sig[k]=sig[k]+'~';if(items.length)renderList()}
 const aUrl=id=>LINK&&id?LINK+encodeURIComponent(id):'';
 const aLink=(id,inner,cls='')=>{const u=aUrl(id);return u?`<a class="alink ${cls}" href="${esc(u)}" target="_blank" rel="noopener" title="Open in Frogg">${inner}</a>`:inner};
+const runStart=id=>{const f=[...(fb[id]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);if(!f)return null;const h=[...(f.history||[])].reverse().find(x=>x.state==='in-progress');return (h&&h.at)||f.startedAt||null};
+const wkDur=t=>{const s=Math.max(0,Math.floor((Date.now()-Date.parse(t))/1000));if(!isFinite(s))return'';const h=Math.floor(s/3600),m=Math.floor(s/60)%60,ss=s%60,p=n=>String(n).padStart(2,'0');return h?`${h}h ${p(m)}m`:`${m}m ${p(ss)}s`};
+const wkSpan=id=>{const t=runStart(id);return activeAgent(id)?`<span class="fl-wk" data-wk="${esc(t||'')}">Working${t?' · '+wkDur(t):''}</span>`:''};
+setInterval(()=>document.querySelectorAll('.fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent='Working · '+wkDur(t)}),1000);
 const activeAgent=itemId=>{const f=[...(fb[itemId]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);return f?f.agentId:null};
 function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
   const gu=it.github&&it.github.url||(GHREPO&&/^\d+$/.test(it.id)?`https://github.com/${GHREPO}/issues/${it.id}`:'');
   const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?'':inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
-  return`<span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
+  return`<span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta">${wkSpan(it.id)}<span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
 }
 function contentHTML(it){
   const rs=it.renders;
@@ -762,9 +768,10 @@ const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'t
 const BPILL={'Backlog':'s-open','To do':'s-todo','In progress':'s-iterating','Review':'s-in-review','Done':'s-done'};
 const TO=BCOLS.map(c=>c[2]),TOL={open:'Backlog',todo:'To do','in-review':'Review',done:'Done'};
 const colOf=st=>BCOLS.findIndex(c=>c[1].includes(st));
+const colOfIt=it=>activeAgent(it.id)?2:colOf(it.status);
 const bMatch=it=>!q||(('#'+it.id+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q));
 const eo=it=>typeof it.order==='number'?it.order:(items.indexOf(it)+1)*1000;
-const bCols=()=>BCOLS.map(([n,ss])=>[n,items.filter(it=>ss.includes(it.status)&&bMatch(it)).sort((a,b)=>eo(a)-eo(b))]);
+const bCols=()=>BCOLS.map(([n],ci)=>[n,items.filter(it=>colOfIt(it)===ci&&bMatch(it)).sort((a,b)=>eo(a)-eo(b))]);
 const bOrder=()=>bCols().flatMap(c=>c[1].map(it=>it.id));
 let bsig='';
 function thumbOf(it){for(let i=it.renders.length-1;i>=0;i--){const r=it.renders[i],f=r.after||r.before;if(f)return imgUrl(f,it)}return''}
@@ -774,17 +781,17 @@ function renderBoard(){
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
   if(view!=='board'||drag&&drag.on)return;
-  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,!!activeAgent(it.id)])),modalId]);
+  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id)])),modalId]);
   if(s===bsig)return;bsig=s;
   $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${TO[ci]?'':'<span class="bnote" title="Agents move tickets here">agents</span>'}<span class="sp"></span><span>${n==='Done'?`<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
-    return`<button type="button" class="tk ${it.id===modalId?'cur':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span><span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?'<span class="agb">Agent working</span>':last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
+    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span><span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 function setView(v){view=v;save('view',v);history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
 function bmOpen(id){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
   const el=$('i'+id);if(!el)return;bmDecorate(el);el.querySelector('.bmbar .bmx').focus({preventScroll:true});pinBottom(el)}
 function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if(x.parentNode!==el)x.remove()});
-  const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=colOf(it&&it.status);
+  const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=it?colOfIt(it):-1;
   let bar=el.querySelector(':scope > .bmbar');
   if(!bar){bar=document.createElement('div');bar.className='bmbar';
     bar.innerHTML=`<span class="bmpos"></span><span class="sp"></span><label class="bmstl">Status <select class="fl-input bmst" aria-label="Move to column">${BCOLS.map(([n,,to],i)=>`<option value="${to||''}" ${to?'':'disabled'}>${esc(n)}${to?'':' (agents)'}</option>`).join('')}</select></label><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-bm="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-bm="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon bmx" aria-label="Close" title="Close (Esc)">✕</button>`;
@@ -794,7 +801,7 @@ function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if
 function bmClose(){const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
   const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:false})}
 function bmStep(d){const o=bOrder();if(!o.length)return;const k=o.indexOf(modalId);bmOpen(o[(k<0?0:k+d+o.length)%o.length])}
-const _rl=renderList;renderList=function(){_rl();renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
+const _rl=renderList;renderList=function(){_rl();for(const it of items){const el=document.getElementById('i'+it.id);if(el)el.classList.toggle('fl-working',!!activeAgent(it.id))}renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
 document.querySelector('.vtabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b&&b.dataset.v!==view)setView(b.dataset.v)});
 $('bmBack').addEventListener('click',bmClose);
 $('list').addEventListener('click',e=>{const x=e.target.closest('.item.modal .bmbar .bmx');if(x){e.stopPropagation();bmClose();return}
@@ -812,7 +819,7 @@ function confirmBox(msg,okLabel){return new Promise(res=>{const d=$('flConfirm')
   const k=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false)}};
   ok.onclick=()=>done(true);no.onclick=()=>done(false);document.addEventListener('keydown',k,true)})}
 async function moveItem(id,to,order){const it=items.find(x=>x.id===id);if(!it)return;
-  const same=to==null||colOf(it.status)===TO.indexOf(to);if(same&&order==null)return;
+  const same=to==null||colOfIt(it)===TO.indexOf(to);if(same&&order==null)return;
   let cancel=false;
   if(!same&&activeAgent(id)){cancel=await confirmBox(`An agent is still working on #${id}. Cancel its task and move it to ${TOL[to]}?`,`Cancel task and move`);if(!cancel){bsig='';renderBoard();return}}
   const prev=[it.status,it.order];if(!same)it.status=to;if(order!=null)it.order=order;bsig='';delete sig[id];renderList();

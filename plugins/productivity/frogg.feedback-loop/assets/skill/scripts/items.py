@@ -4,6 +4,7 @@
   items.py render <id> <before|-> <after|-> <caption> [beforeCaption] [afterCaption]
   items.py set <id> <field> <value>        (field: title|area|notes|statusNote)
   items.py clear-renders <id>
+  items.py agent <id> <start|review|end>   (feedback.py calls this: start -> iterating (remembers prevStatus), review -> in-review, end -> prevStatus)
   items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
 Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board column mapping.
 """
@@ -44,6 +45,17 @@ with open(F + '.lock', 'a') as lk:
     elif cmd == 'set':
         if len(a) < 4 or a[2] not in ('title', 'area', 'notes', 'statusNote'): die(__doc__)
         it[a[2]] = a[3]
+    elif cmd == 'agent':
+        if len(a) < 3 or a[2] not in ('start', 'review', 'end'): die(__doc__)
+        s = it.get('status')
+        if a[2] == 'start':
+            if s not in ('iterating', 'rendering'): it['prevStatus'] = s; it['status'] = 'iterating'
+        elif a[2] == 'review':
+            if s != 'done': it['status'] = 'in-review'
+            it.pop('prevStatus', None)
+        elif s in ('iterating', 'rendering'):
+            it['status'] = it.pop('prevStatus', None) or 'open'
+        else: it.pop('prevStatus', None)
     elif cmd == 'order':
         if len(a) < 3: die(__doc__)
         try: it['order'] = round(float(a[2]), 6)
