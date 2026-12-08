@@ -60,11 +60,14 @@ export function createAuth({ root, port, appName = () => "Frogg", log = () => {}
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'", ...hdr });
     res.end(body);
   };
+  // Shared palette: site/tokens.css (installed from page/tokens.css), inlined because the sign-in CSP allows no stylesheets.
+  const tokens = () => { try { return fs.readFileSync(path.join(root, "tokens.css"), "utf8").replace(/<\/style/gi, "") } catch { return "" } };
   const loginPage = (err = "", name = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sign in · Frogg FL - ${esc(appName())}</title><style>
-:root{color-scheme:dark;--bg:#0b1418;--panel:#0f1d22;--line:rgba(127,217,230,.14);--text:#eef8f9;--muted:#9fbcc1;--faint:#6b8a90;--acc:#25b5c8;--grad:linear-gradient(135deg,#0a78c9,#25b5c8)}
+${tokens()}
+:root{--bg:var(--fl-bg);--panel:var(--fl-surface);--line:var(--fl-line2);--text:var(--fl-text);--muted:var(--fl-muted);--faint:var(--fl-faint);--acc:var(--fl-accent);--grad:var(--fl-grad)}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:1fr 1fr;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-.side{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:56px;background:linear-gradient(150deg,#045b9d 0%,#0a78c9 45%,#25b5c8 100%);color:#fff}
+.side{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:56px;background:var(--fl-grad-hero);color:var(--fl-on-grad)}
 .side::before{content:"";position:absolute;inset:0;background:conic-gradient(from 210deg at 30% 70%,rgba(255,255,255,.12),transparent 25%,rgba(0,0,0,.15) 40%,transparent 60%,rgba(255,255,255,.08) 80%,transparent)}
 .side .wm{position:absolute;right:-60px;top:60px;width:70%;opacity:.18}
 .side h2{position:relative;font-size:40px;line-height:1.1;font-weight:750;margin:0;max-width:14ch;letter-spacing:-.01em}.side p{position:relative;opacity:.85;margin:12px 0 0;max-width:40ch}
@@ -75,7 +78,7 @@ h1{font-size:26px;font-weight:750;margin:6px 0 4px;letter-spacing:-.01em}p.sub{c
 label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin:14px 0 6px}
 input{width:100%;padding:12px 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:16px;outline:none}input:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,181,200,.18)}
 button{width:100%;margin-top:22px;padding:13px 16px;border:0;border-radius:10px;background:var(--grad);color:#fff;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 26px -12px rgba(37,181,200,.7)}button:hover{filter:brightness(1.07)}button:focus-visible{outline:2px solid #7fd9e6;outline-offset:2px}
-.err{margin:0 0 6px;padding:10px 12px;border-radius:10px;background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.3);color:#ffb4a8;font-size:14px}
+.err{margin:0 0 6px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fl-st-failed) 12%,transparent);border:1px solid color-mix(in srgb,var(--fl-st-failed) 30%,transparent);color:#ffb4a8;font-size:14px}
 .foot{margin-top:18px;font-size:12px;color:var(--faint);text-align:center}
 @media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.side{padding:28px 24px;min-height:150px}.side h2{font-size:24px}.side p{display:none}.side .wm{width:52%;top:8px;right:-30px}main{align-items:start;padding:28px 20px}}
 </style></head><body><aside class="side" aria-hidden="true"><img class="wm" src="${LOGO}" alt=""><h2>Every change, rendered and reviewable.</h2><p>Before/after renders for each item, with an agent on the other end of every comment.</p></aside>

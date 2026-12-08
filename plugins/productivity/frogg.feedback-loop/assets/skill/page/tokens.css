@@ -1,0 +1,21 @@
+/* Frogg FL design tokens: the single palette for the sign-in page (inlined by auth.mjs) and the review page. */
+:root{
+  color-scheme:dark;
+  /* surfaces, darkest to lightest */
+  --fl-bg:#0b1418;--fl-bg2:#0d1a1f;--fl-surface:#0f1d22;--fl-raise:#15282e;--fl-raise2:#1c333a;
+  --fl-line:rgba(127,217,230,.10);--fl-line2:rgba(127,217,230,.18);
+  --fl-wash:rgba(127,217,230,.03);--fl-wash2:rgba(127,217,230,.06);--fl-wash3:rgba(127,217,230,.10);
+  /* text tiers */
+  --fl-text:#eef8f9;--fl-muted:#9fbcc1;--fl-faint:#6b8a90;
+  /* brand */
+  --fl-blue-deep:#045b9d;--fl-blue:#0a78c9;--fl-cyan:#25b5c8;--fl-cyan-bright:#7fd9e6;
+  --fl-grad:linear-gradient(135deg,#0a78c9,#25b5c8);--fl-grad-hero:linear-gradient(150deg,#045b9d 0%,#0a78c9 45%,#25b5c8 100%);
+  --fl-on-grad:#ffffff;--fl-on-cyan:#04222b;
+  --fl-accent:var(--fl-cyan);--fl-accent-wash:rgba(37,181,200,.12);--fl-accent-wash2:rgba(37,181,200,.20);--fl-focus:rgba(37,181,200,.45);
+  --fl-glow:0 10px 26px -12px rgba(37,181,200,.7);
+  /* status */
+  --fl-st-open:#b7cdd1;--fl-st-progress:#f5b84a;--fl-st-review:#7fd9e6;--fl-st-done:#3fcf8e;--fl-st-failed:#f87171;--fl-st-noui:#a99cf8;
+  /* chat */
+  --fl-bub-reviewer:#0a6cb8;--fl-bub-reviewer-text:#f2f9ff;--fl-bub-agent:var(--fl-raise);--fl-bub-agent-name:#a99cf8;
+  --fl-backdrop:rgba(4,10,13,.78);
+}

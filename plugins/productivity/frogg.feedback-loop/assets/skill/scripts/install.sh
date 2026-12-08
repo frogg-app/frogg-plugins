@@ -15,7 +15,7 @@ mkdir -p "$VFL_ROOT"/{tools,state,site/img}
 for f in "$HERE"/* "$HERE"/render/*; do [ -f "$f" ] || continue; b=$(basename "$f"); [ "$b" = install.sh ] && continue
   fill "$f" "$VFL_ROOT/tools/$b"; [ -x "$f" ] && chmod +x "$VFL_ROOT/tools/$b"; done
 for a in "$@"; do case "$a" in
-  --page) fill "$SK/page/index.html" "$VFL_ROOT/site/index.html"
+  --page) fill "$SK/page/index.html" "$VFL_ROOT/site/index.html"; cp "$SK/page/tokens.css" "$VFL_ROOT/site/tokens.css"
           [ -f "$VFL_ROOT/site/items.json" ] || python3 -c 'import json,sys;print(json.dumps({"appName":sys.argv[1],"subtitle":sys.argv[2],"items":[]},ensure_ascii=False))' "$VFL_APP_NAME" "${VFL_SUBTITLE:-}" > "$VFL_ROOT/site/items.json"
           [ -f "$VFL_ROOT/site/feedback.json" ] || echo '{"feedback":[]}' > "$VFL_ROOT/site/feedback.json" ;;
   --units) mkdir -p "$HOME/.config/systemd/user"; for u in "$SK"/systemd/*.service; do fill "$u" "$HOME/.config/systemd/user/$(basename "$u")"; done
