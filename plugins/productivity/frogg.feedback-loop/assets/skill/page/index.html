@@ -339,7 +339,14 @@ body.vboard .tools{margin-top:12px}
 .tk-ghost{position:fixed;z-index:30;pointer-events:none;width:var(--w);transform:rotate(1.5deg);box-shadow:0 18px 40px rgba(0,0,0,.55);border-color:var(--fl-cyan)!important;opacity:.95}
 body.dragging-tk,body.dragging-tk *{cursor:grabbing!important;user-select:none}
 .bmbar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 20px;border-bottom:1px solid var(--line);background:var(--fl-bg2);font-size:12.5px;color:var(--faint)}.bmbar .sp{flex:1}.bmstl{display:flex;align-items:center;gap:8px}
-.bmst{height:28px;padding:0 8px;font-size:12px;width:auto}
+.bmst{display:inline-flex;align-items:center;gap:4px;height:var(--fl-ctl-sm);padding:0 6px 0 3px;border:1px solid transparent;border-radius:999px;background:none;color:var(--faint);cursor:pointer;font:inherit}
+.bmst:hover{background:var(--fl-wash2);color:var(--text)}.bmst:focus-visible{outline:2px solid color-mix(in srgb,var(--cyan) 55%,transparent);outline-offset:1px}.bmst[aria-expanded=true] .car{transform:rotate(180deg)}.bmst .car{transition:transform .15s}
+.bmbar .bmnav{display:flex;gap:2px}
+.stmenu{position:fixed;z-index:45;min-width:200px;padding:4px;border-radius:12px;background:var(--fl-raise2);border:1px solid var(--line2);box-shadow:0 12px 32px rgba(0,0,0,.4);animation:stin .12s ease-out}
+@keyframes stin{from{opacity:0;transform:translateY(-4px)}}
+.sto{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;outline:none}
+.sto:hover,.sto:focus{background:var(--fl-wash2)}.sto .ck{margin-left:auto;color:var(--cyan2);visibility:hidden}.sto[aria-selected=true] .ck{visibility:visible}
+.sto.dis{cursor:default}.sto.dis .pill{opacity:.55}.sto .hint{font-size:11px;color:var(--faint)}
 .item:not(.modal) .bmbar{display:none}
 .item.modal{overflow:hidden;display:flex;flex-direction:column}
 .item.modal .head{position:static;flex:none}
@@ -902,11 +909,11 @@ function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if
   const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=it?colOfIt(it):-1;
   let bar=el.querySelector(':scope > .bmbar');
   if(!bar){bar=document.createElement('div');bar.className='bmbar';
-    bar.innerHTML=`<span class="bmpos"></span><span class="sp"></span><label class="bmstl">Status <select class="fl-input bmst" aria-label="Move to column">${BCOLS.map(([n,,to],i)=>`<option value="${to||''}" ${to?'':'disabled'}>${esc(n)}${to?'':' (agents)'}</option>`).join('')}</select></label><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-bm="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-bm="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon bmx" aria-label="Close" title="Close (Esc)">✕</button>`;
+    bar.innerHTML=`<span class="bmpos"></span><span class="sp"></span><span class="bmstl"><span class="bmstk" id="bmstk">Status</span><button type="button" class="bmst" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="bmstk bmstv"><span class="pill" id="bmstv"></span><svg class="car" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-bm="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-bm="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon fl-sm bmx" aria-label="Close" title="Close (Esc)">✕</button>`;
     el.prepend(bar)}
   bar.querySelector('.bmpos').textContent=`${k+1} of ${o.length} · ${ci>=0?BCOLS[ci][0]:''}`;
-  const sel=bar.querySelector('.bmst');if(document.activeElement!==sel)sel.selectedIndex=Math.max(0,ci)}
-function bmClose(quiet){const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
+  const v=bar.querySelector('#bmstv'),c=Math.max(0,ci);v.className='pill '+BCLS[c];v.textContent=BCOLS[c][0];bar.querySelector('.bmst').dataset.ci=c}
+function bmClose(quiet){stClose(false);const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
   const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:!!quiet})}
 function bmStep(d){const o=bOrder();if(!o.length)return;const k=o.indexOf(modalId);bmOpen(o[(k<0?0:k+d+o.length)%o.length])}
 const _rl=renderList;renderList=function(){_rl();for(const it of items){const el=document.getElementById('i'+it.id);if(el)el.classList.toggle('fl-working',!!activeAgent(it.id))}renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
@@ -914,7 +921,7 @@ document.querySelector('.vtabs').addEventListener('click',e=>{const b=e.target.c
 $('bmBack').addEventListener('click',bmClose);
 $('list').addEventListener('click',e=>{const x=e.target.closest('.item.modal .bmbar .bmx');if(x){e.stopPropagation();bmClose();return}
   const n=e.target.closest('.item.modal [data-bm]');if(n){e.stopPropagation();bmStep(+n.dataset.bm)}},true);
-window.addEventListener('keydown',e=>{if(!modalId||lb.classList.contains('on')||!$('ilead').hidden||!$('flConfirm').hidden)return;
+window.addEventListener('keydown',e=>{if(!modalId||stm||lb.classList.contains('on')||!$('ilead').hidden||!$('flConfirm').hidden)return;
   if(e.key==='Escape'){e.preventDefault();bmClose();return}
   const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable))return;
   if(e.altKey||e.ctrlKey||e.metaKey)return;
@@ -936,7 +943,29 @@ async function moveItem(id,to,order){const it=items.find(x=>x.id===id);if(!it)re
   catch(e){it.status=prev[0];it.order=prev[1];bsig='';delete sig[id];renderList();toastErr(`Could not move #${id}: ${e.message}`)}
   rawI='';rawF='';poll(true)}
 function toastErr(t){let d=$('flToast');if(!d){d=document.createElement('div');d.id='flToast';d.setAttribute('role','alert');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,5000)}
-$('list').addEventListener('change',e=>{const s=e.target.closest('.item.modal .bmst');if(s&&s.value)moveItem(s.closest('.item').dataset.id,s.value)});
+// Status popover (#174): pill trigger, coloured pill options, Blocked shown but agent-only.
+const BCLS=['s-open','s-todo','s-iterating','s-in-review','s-done','s-blocked'];
+let stm=null;
+function stClose(focus){if(!stm)return;const {m,b}=stm;stm=null;m.remove();b.setAttribute('aria-expanded','false');document.removeEventListener('pointerdown',stOut,true);window.removeEventListener('resize',stPlace);if(focus)b.focus({preventScroll:true})}
+function stOut(e){if(stm&&!stm.m.contains(e.target)&&!stm.b.contains(e.target))stClose(false)}
+function stPlace(){if(!stm)return;const {m,b}=stm,r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight,vw=innerWidth,vh=innerHeight;
+  let x=Math.min(Math.max(8,r.right-w),vw-w-8),y=r.bottom+6;if(y+h>vh-8)y=Math.max(8,r.top-h-6);m.style.left=x+'px';m.style.top=y+'px'}
+function stFocus(k){const os=[...stm.m.querySelectorAll('[role=option]')];stm.k=(k+os.length)%os.length;os[stm.k].focus()}
+function stOpen(b){stClose(false);const cur=+b.dataset.ci,id=b.closest('.item').dataset.id;const m=document.createElement('div');m.className='stmenu';m.setAttribute('role','listbox');m.setAttribute('aria-label','Move to column');
+  m.innerHTML=BCOLS.map(([n,,to],i)=>`<div role="option" tabindex="-1" class="sto${to?'':' dis'}" data-i="${i}" aria-selected="${i===cur}"${to?'':' aria-disabled="true" title="Set by agents when they are stuck"'}><span class="pill ${BCLS[i]}">${esc(n)}</span>${to?'':'<span class="hint">Set by agents</span>'}<svg class="ck" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.6 2.5L11 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`).join('');
+  document.body.append(m);stm={m,b,id,k:cur};b.setAttribute('aria-expanded','true');stPlace();stFocus(cur);
+  document.addEventListener('pointerdown',stOut,true);window.addEventListener('resize',stPlace);
+  const pick=i=>{const to=BCOLS[i][2];if(!to)return;stClose(true);if(i!==cur)moveItem(id,to)};
+  m.addEventListener('click',e=>{const o=e.target.closest('[role=option]');if(o)pick(+o.dataset.i)});
+  m.addEventListener('keydown',e=>{const n=BCOLS.length;
+    if(e.key==='ArrowDown'){e.preventDefault();stFocus(stm.k+1)}else if(e.key==='ArrowUp'){e.preventDefault();stFocus(stm.k-1)}
+    else if(e.key==='Home'){e.preventDefault();stFocus(0)}else if(e.key==='End'){e.preventDefault();stFocus(n-1)}
+    else if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(stm.k)}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();stClose(true)}
+    else if(e.key==='Tab'){stClose(false)}})}
+window.addEventListener('keydown',e=>{if(stm&&e.key==='Escape'&&stm.m.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();stClose(true)}},true);
+$('list').addEventListener('click',e=>{const b=e.target.closest('.item.modal .bmst');if(!b)return;e.stopPropagation();stm&&stm.b===b?stClose(true):stOpen(b)},true);
+$('list').addEventListener('keydown',e=>{const b=e.target.closest('.item.modal .bmst');if(b&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();e.stopPropagation();stOpen(b)}},true);
 // Approve (#166): close the ticket's detail and keep the page and board where they were
 $('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]');if(!a)return;e.stopPropagation();a.setAttribute('aria-disabled','true');
   const id=a.dataset.approve,y=window.scrollY,bs=[...document.querySelectorAll('.bcol')].map(c=>c.scrollTop),keep=()=>{window.scrollTo(0,y);document.querySelectorAll('.bcol').forEach((c,i)=>{if(bs[i]!=null)c.scrollTop=bs[i]})};
