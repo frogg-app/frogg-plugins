@@ -37,11 +37,21 @@ def project(labels):
 
 try:
     out = subprocess.run(['gh', 'issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '300',
-                          '--json', 'number,title,state,labels,body,url,createdAt,updatedAt'],
+                          '--json', 'number,title,state,labels,body,url,createdAt,updatedAt,assignees'],
                          capture_output=True, text=True, timeout=90, check=True).stdout
     issues = {i['number']: i for i in json.loads(out)}
 except Exception as e:
     print('gh failed:', e, file=sys.stderr); sys.exit(1)
+
+# #167: people.json maps page names to GitHub logins; GitHub assignees win for linked people,
+# names without a login stay as set on the page. Unknown logins show as the login.
+try: PEOPLE = json.load(open(os.path.join(os.path.dirname(F), 'people.json'))).get('people', [])
+except Exception: PEOPLE = []
+BY_LOGIN = {str(p.get('github', '')).lower(): p['name'] for p in PEOPLE if p.get('github') and p.get('name')}
+LINKED = {p['name'] for p in PEOPLE if p.get('github') and p.get('name')}
+def assignees(cur, gh):
+    keep = [n for n in (cur or []) if n not in LINKED and n.lower() not in {l.lower() for l in gh}]
+    return list(dict.fromkeys([BY_LOGIN.get(l.lower(), l) for l in gh] + keep))
 
 with open(F + '.lock', 'a') as lk:
     fcntl.flock(lk, fcntl.LOCK_EX)
@@ -60,13 +70,18 @@ with open(F + '.lock', 'a') as lk:
         if str(num) in archived: continue  # archived tickets stay archived
         it = have.get(str(num))
         if it:
-            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'), it.get('project'))
+            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'), it.get('project'), it.get('assignees'))
             it['title'] = i['title']; it['github'] = gh; it['body'] = body(i.get('body')); it['project'] = project(labels)
-            if (it['title'], json.dumps(gh, sort_keys=True), it['body'], it['project']) != old: updated.append(num)
+            asg = assignees(it.get('assignees'), [x['login'] for x in i.get('assignees') or []])
+            if asg: it['assignees'] = asg
+            else: it.pop('assignees', None)
+            if (it['title'], json.dumps(gh, sort_keys=True), it['body'], it['project'], it.get('assignees')) != old: updated.append(num)
         elif i['state'].lower() == 'open':
             items.append({'id': str(num), 'title': i['title'], 'area': area(labels), 'project': project(labels), 'status': 'open', 'statusNote': '',
                           'updatedAt': now, 'renders': [], 'notes': summary(i.get('body')), 'body': body(i.get('body')), 'source': 'github',
                           'addedAt': now, 'github': gh})
+            asg = assignees([], [x['login'] for x in i.get('assignees') or []])
+            if asg: items[-1]['assignees'] = asg
             added.append(num)
     if added or updated:
         items.sort(key=lambda x: int(x['id']) if str(x['id']).isdigit() else 1e9)

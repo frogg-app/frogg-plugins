@@ -147,6 +147,19 @@ function health() {
     uptimeS: Math.round((Date.now() - STARTED) / 1000), data, worker: { heartbeatAgeS: hb, fresh: hb !== null && hb < 90 } };
 }
 // failed-pass lockout check (10 bad attempts / hour / client)
+let ghPeople = { at: 0, list: [] };
+async function people() {
+  const out = new Map(), addP = (name, github) => { name = String(name || "").trim().slice(0, 64); if (!name) return; const o = out.get(name) || { name, github: "" }; if (github && !o.github) o.github = String(github); out.set(name, o) };
+  try { for (const p of JSON.parse(fs.readFileSync(path.join(ROOT, "people.json"), "utf8")).people || []) addP(p.name, p.github) } catch {}
+  try { for (const n of Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "users.json"), "utf8")).users || {})) addP(n) } catch {}
+  if (process.env.VFL_GH_SYNC !== "0" && Date.now() - ghPeople.at > 1800e3) {
+    ghPeople.at = Date.now();
+    ghPeople.list = await new Promise(ok => execFile("gh", ["api", `repos/${process.env.VFL_GH_REPO || "@VFL_GH_REPO@"}/assignees`, "--paginate", "--jq", ".[].login"], { timeout: 30000 }, (e, o) => ok(e ? ghPeople.list : o.split(/\s+/).filter(Boolean))));
+  }
+  const linked = new Set([...out.values()].map(p => p.github.toLowerCase()).filter(Boolean));
+  for (const l of ghPeople.list) if (!linked.has(l.toLowerCase())) addP(l, l);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 const lockedOut = ip => (hits.get("bad:" + ip) || []).filter(x => Date.now() - x < 3600e3).length >= 10;
 
 http.createServer((req, res) => {
@@ -187,6 +200,35 @@ http.createServer((req, res) => {
     execFile("python3", [path.join(TOOLS, "items.py"), ar[2], ar[1]], { timeout: 10000, env: { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", ITEMS_JSON: path.join(ROOT, "items.json") } }, (err, out, eo) => {
       if (err) return send(res, err.code === 2 ? 404 : 500, { error: String(eo || "Could not save.").trim().slice(0, 200) });
       log(ar[2], ar[1], ip); send(res, 200, { ok: true, ...(() => { try { return JSON.parse(out) } catch { return {} } })() }); push("items.json");
+    });
+    return;
+  }
+  // Assignees (#167): people = people.json ∪ page users ∪ GitHub assignable logins; GitHub-linked people sync to the issue
+  if (u === "/api/people" && req.method === "GET") return people().then(p => send(res, 200, { people: p }));
+  const as = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/assignees$/);
+  if (as && req.method === "POST") {
+    const ip = clientIp(req);
+    if (limited("post:" + ip, 30, 60e3)) return send(res, 429, { error: "Too many requests." });
+    let body = ""; req.on("data", c => { if (body.length < 2048) body += c });
+    req.on("end", async () => {
+      let j; try { j = JSON.parse(body || "{}") } catch { return send(res, 400, { error: "Bad JSON." }) }
+      if (!Array.isArray(j.assignees) || j.assignees.length > 10) return send(res, 400, { error: "Bad assignees." });
+      const ppl = await people(), byName = new Map(ppl.map(p => [p.name, p])), want = [...new Set(j.assignees.map(String))];
+      let items = []; try { const d = JSON.parse(fs.readFileSync(path.join(ROOT, "items.json"), "utf8")); items = Array.isArray(d) ? d : d.items } catch {}
+      const it = items.find(x => String(x.id) === as[1]); if (!it) return send(res, 404, { error: "Unknown item." });
+      const cur = it.assignees || [], unknown = want.filter(n => !byName.has(n) && !cur.includes(n));
+      if (unknown.length) return send(res, 400, { error: "Unknown person: " + unknown[0] });
+      const login = n => (byName.get(n) || {}).github || "", add = want.filter(n => !cur.includes(n)).map(login).filter(Boolean), rem = cur.filter(n => !want.includes(n)).map(n => login(n) || (/^[A-Za-z0-9-]{1,39}$/.test(n) ? n : "")).filter(Boolean);
+      const repo = process.env.VFL_GH_REPO || "@VFL_GH_REPO@", num = it.github && it.github.number;
+      if (num && (add.length || rem.length) && process.env.VFL_GH_SYNC !== "0") {
+        const args = ["issue", "edit", String(num), "--repo", repo]; if (add.length) args.push("--add-assignee", add.join(",")); if (rem.length) args.push("--remove-assignee", rem.join(","));
+        const err = await new Promise(ok => execFile("gh", args, { timeout: 30000 }, (e, _o, eo) => ok(e ? String(eo || e.message).trim() : "")));
+        if (err) { log("assign gh failed", as[1], err.slice(0, 160)); return send(res, 502, { error: "GitHub refused the assignee change." }) }
+      }
+      execFile("python3", [path.join(TOOLS, "items.py"), "assign", as[1], JSON.stringify(want)], { timeout: 10000, env: { ...process.env, ITEMS_JSON: path.join(ROOT, "items.json") } }, err => {
+        if (err) return send(res, 500, { error: "Could not save." });
+        log("assign", as[1], want.join(",") || "-", who || "", ip); send(res, 200, { ok: true }); push("items.json");
+      });
     });
     return;
   }
