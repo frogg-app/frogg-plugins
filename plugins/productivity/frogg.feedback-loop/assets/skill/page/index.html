@@ -907,11 +907,11 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-arch
 function setView(v,noUrl){if(v!=='archive')archClose(noUrl===true);view=v;if(v!=='archive')save('view',v);else loadArch();if(v!=='board'&&modalId)bmClose(false,noUrl===true);if(noUrl!==true)history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
 // #167: an open ticket is #/<id> in the URL. Opening pushes a history entry, stepping replaces it, closing goes back.
-let tkPushed=false;const tkHash=()=>{const m=/^#\/(?:[A-Za-z]+-)?([A-Za-z0-9_-]{1,20})$/.exec(location.hash);return m?decodeURIComponent(m[1]):null};
-function tkSet(id){const h='#/'+encodeURIComponent(id);if(location.hash===h)return;if(tkHash()!=null)history.replaceState(null,'',location.pathname+location.search+h);else{history.pushState({tk:1},'',location.pathname+location.search+h);tkPushed=true}}
+let tkPushed=false,tkY=null;try{history.scrollRestoration='manual'}catch{}const tkHash=()=>{const m=/^#\/(?:[A-Za-z]+-)?([A-Za-z0-9_-]{1,20})$/.exec(location.hash);return m?decodeURIComponent(m[1]):null};
+function tkSet(id){const h='#/'+encodeURIComponent(id);if(location.hash===h)return;if(tkHash()!=null)history.replaceState(null,'',location.pathname+location.search+h);else{tkY=window.scrollY;history.pushState({tk:1},'',location.pathname+location.search+h);tkPushed=true}}
 function tkUnset(){if(tkHash()==null)return;if(tkPushed&&history.state&&history.state.tk){tkPushed=false;history.back()}else{tkPushed=false;history.replaceState(null,'',location.pathname+location.search+(view==='board'?'#board':view==='archive'?'#archive':''))}}
 function route(){const id=tkHash();
-  if(id==null){if(modalId)bmClose(true,true);if(archCur)archClose(true);const v=location.hash==='#board'?'board':location.hash==='#archive'?'archive':(location.hash===''?'list':view);if(v!==view)setView(v,true);return}
+  if(id==null){if(tkY!=null){const y=tkY;tkY=null;const k=()=>window.scrollTo(0,y);k();requestAnimationFrame(k);setTimeout(k,60)}if(modalId)bmClose(true,true);if(archCur)archClose(true);const v=location.hash==='#board'?'board':location.hash==='#archive'?'archive':(location.hash===''?'list':view);if(v!==view)setView(v,true);return}
   if(items.some(x=>x.id===id)){if(archCur)archClose(true);if(view!=='board')setView('board',true);if(modalId!==id)bmOpen(id,true);return}
   loadArch().then(()=>{if(arch.some(x=>x.id===id)){if(modalId)bmClose(true,true);if(view!=='archive')setView('archive',true);archShow(id,true)}})}
 function bmOpen(id,noUrl){if(!items.some(x=>x.id===id))return;if(!noUrl)tkSet(id);if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
