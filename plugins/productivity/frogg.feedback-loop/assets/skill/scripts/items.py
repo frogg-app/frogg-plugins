@@ -13,7 +13,7 @@ Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board colum
 """
 import json, os, sys, fcntl, datetime, tempfile
 F = os.environ.get('ITEMS_JSON', '@VFL_ROOT@/site/items.json')
-ST = {'todo', 'pending', 'rendering', 'done', 'no-ui', 'failed', 'iterating', 'in-review', 'open', 'closed'}
+ST = {'todo', 'pending', 'rendering', 'done', 'no-ui', 'failed', 'iterating', 'in-review', 'open', 'closed', 'blocked'}
 def die(m): print(m, file=sys.stderr); sys.exit(2)
 a = sys.argv[1:]
 if a[:1] == ['archive-done'] and len(a) == 1: a.append('all')
