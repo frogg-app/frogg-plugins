@@ -63,6 +63,8 @@ elif cmd == 'delegate':
     if len(a) < 2: die(__doc__)
     if not any(str(i['id']) == str(a[0]) for i in load('items.json')): die(f'unknown item {a[0]}')
     print(fbpy('add', stdin=json.dumps({'itemId': a[0], 'text': a[1], 'author': 'Chat'})))
+    lf = latest('lead')  # visible trace in the Chat right away, even before the summary
+    if lf: fbpy('msg', lf['id'], 'agent', AUTHOR, f"Dispatched #{a[0]}: {a[1][:140]}")
 elif cmd == 'start' or (cmd == 'status' and len(a) >= 2 and a[1] == 'iterating'):
     if not a: die(__doc__)
     by = (a[1] if cmd == 'start' and len(a) > 1 else AUTHOR)[:60]

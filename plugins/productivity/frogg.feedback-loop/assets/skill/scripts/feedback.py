@@ -8,6 +8,7 @@
   feedback.py msg <fid> <reviewer|agent> <author> <text>   (reviewer msg on addressed/failed reopens it)
   feedback.py action <fid> <author> '<json {title,details,items}>'   (lead proposes an action card; prints action id)
   feedback.py decide <actionId> <confirmed|cancelled>   (reviewer only, via the page)
+  feedback.py ack <fid> <text>        (worker: live status line for an unanswered message: received / queued / working / stalled)
   feedback.py forwarded <fid>          (mark reviewer messages as delivered to an agent)
   feedback.py cancelled <fid> <by>     (reviewer cancelled the agent's task from the Board: thread -> failed, 'Task cancelled by <by>' chip)
   feedback.py moved <itemId> <text>  (board move: status chip in the item's latest thread; a thread-less item gets a 'note' thread, which no agent picks up)
@@ -180,6 +181,12 @@ with open(F + '.lock', 'a') as lk:
         hit = [m['action'] for x in fb for m in x.get('messages', []) if (m.get('action') or {}).get('id') == a[0]]
         if not hit: die(f'no action {a[0]}')
         print(json.dumps(hit[0])); sys.exit(0)
+    elif cmd == 'ack':
+        if len(a) < 2: die(__doc__)
+        out = next((x for x in fb if x['id'] == a[0]), None)
+        if not out: die(f'no feedback {a[0]}')
+        txt = str(a[1])[:200]
+        if (out.get('ack') or {}).get('text') != txt: out['ack'] = {'text': txt, 'at': now()}
     elif cmd == 'forwarded':
         out = next((x for x in fb if x['id'] == a[0]), None)
         if not out: die(f'no feedback {a[0]}')

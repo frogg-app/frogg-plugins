@@ -235,7 +235,7 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 .sysc.exp{border-radius:10px;align-items:flex-start}.sysc.exp .tx{white-space:normal}
 .sysc code{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cyan2)}
 .typing{display:flex;align-items:center;gap:8px;padding:2px 14px 8px;font-size:12px;color:var(--muted)}
-.typing[hidden]{display:none}
+.typing[hidden]{display:none}.typing .el{color:var(--faint)}.typing.stall .el{color:var(--amber,var(--coral))}
 .typing .dots{display:inline-flex;gap:3px;padding:7px 10px;border-radius:14px;background:var(--raise)}
 .typing .dots i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:dot 1.2s infinite}
 .typing .dots i:nth-child(2){animation-delay:.15s}.typing .dots i:nth-child(3){animation-delay:.3s}
@@ -290,6 +290,7 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 body.vboard #expand{display:none}
 body.varch #list>.item:not(#ilead),body.varch #none,body.varch #chips,body.varch .tools,body.varch #board{display:none}
 #arch{margin:16px 0 40px;padding:0 28px;display:flex;flex-direction:column;gap:16px}
+#arch[hidden]{display:none}
 .artop{display:flex;gap:12px;align-items:center}.artop .search{flex:1;max-width:560px}.arn{color:var(--faint);font-size:12.5px;white-space:nowrap}
 #arl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
 .ac{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);cursor:pointer;transition:border-color .15s,transform .15s;min-width:0}
@@ -576,12 +577,24 @@ function drawThread(el,fl){const th=el.querySelector('.thread'),near=th.dataset.
   const parts=msgs.map((m,i)=>(pre[i]||[]).join('')+msgHTML(m,msgs[i-1]));const ab=tail.join('');if(ab)parts.push(ab);
   th.innerHTML=msgs.length||ab?parts.join(''):`<div class="emptyc">${el.dataset.id==='lead'?'No messages yet. Ask what is in review, what is blocked, or to pick up an item.':'No messages yet. Say what should change and an agent will pick it up.'}</div>`;
   const last=fl[fl.length-1],ax=act[el.dataset.id],aid0=activeAgent(el.dataset.id),idle=!!(ax&&ax.turns&&aid0&&ax.agentId===aid0&&!ax.live),busy=fl.some(f=>f.state==='in-progress')&&!idle,wait=fl.some(f=>f.state==='new'||f.state==='queued'||f.state==='sending');
-  const pill=el.querySelector('.fbtop .pill');pill.hidden=!last;if(last){if(isLead){const on=busy||wait;pill.className='pill '+(on?'f-in-progress':'f-queued');pill.textContent=on?'Working':'Idle'}else{const st=idle&&last.state==='in-progress'?'waiting':last.state;pill.className='pill f-'+st;pill.textContent=FLABEL[st]||st;if(st==='waiting')pill.title='Waiting on you: approve or request changes'}}
-  const ty=el.querySelector('.typing');ty.hidden=!(busy||wait);
-  if(busy||wait){const ag=[...msgs].reverse().find(m=>m.role==='agent'&&m.author!=='status');
-    const aid=activeAgent(el.dataset.id);ty.querySelector('.lbl').innerHTML=busy?aLink(aid,esc(ag?agentName(ag):'Agent'))+' is working…':'Waiting for an agent…'}
+  // unanswered: the reviewer spoke last (ignoring status chips) on a thread that isn't closed
+  const real=chatOf(fl).filter(m=>m.author!=='status'),lr=real[real.length-1],lf=fl[fl.length-1],unans=!!(lr&&lr.role==='reviewer'&&lf&&!['addressed','failed','note'].includes(lf.state));
+  const pill=el.querySelector('.fbtop .pill');pill.hidden=!last;if(last){if(isLead){const on=busy||wait||unans;pill.className='pill '+(on?'f-in-progress':'f-queued');pill.textContent=on?'Working':'Idle'}else{let st=idle&&last.state==='in-progress'?'waiting':last.state;if(unans&&(st==='waiting'||st==='in-review'))st='in-progress';pill.className='pill f-'+st;pill.textContent=FLABEL[st]||st;if(st==='waiting')pill.title='Waiting on you: approve or request changes'}}
+  const ty=el.querySelector('.typing');ty.hidden=!(busy||wait||unans);
+  if(busy||wait||unans){const ag=[...msgs].reverse().find(m=>m.role==='agent'&&m.author!=='status');
+    const aid=activeAgent(el.dataset.id),ak=lf&&lf.ack&&lr&&Date.parse(lf.ack.at)>=Date.parse(lr.at)-2000?lf.ack.text:'',step=ax&&ax.live&&ax.current?ax.current:'';
+    const who=aLink(aid,esc(ag?agentName(ag):'Agent'));
+    const base=ak&&/^(Still|No reply|Stalled|Received; queued)/.test(ak)?esc(ak):busy?who+' is working'+(step?': '+esc(step):'…'):wait?(ak?esc(ak):'Received, waiting for an agent…'):(ak?esc(ak):'Received');
+    ty.dataset.since=unans?lr.at:'';ty.dataset.base=base;tyTick(ty)}
+  else ty.dataset.since='';
   const ob=el.querySelector('.fbtop .open'),au=aUrl(activeAgent(el.dataset.id));ob.hidden=!au;if(au)ob.href=au;
   if(near)requestAnimationFrame(()=>{th.scrollTop=th.scrollHeight});th.dataset.drawn=1}
+// live elapsed time on status lines; flags a stall when no reply after ~60s
+function tyTick(ty){const b=ty.dataset.base||'',t=ty.dataset.since?Date.now()-Date.parse(ty.dataset.since):-1,l=ty.querySelector('.lbl');
+  if(t<0){l.innerHTML=b;ty.classList.remove('stall');return}
+  const e=t<60e3?Math.max(0,Math.round(t/1e3))+'s':Math.floor(t/60e3)+'m '+String(Math.round(t/1e3)%60).padStart(2,'0')+'s';
+  ty.classList.toggle('stall',t>=60e3);l.innerHTML=b+` <span class="el">· ${e}</span>`+(t>=60e3&&!/Still|Stalled|No reply/.test(b)?' <span class="el">· still working, no reply yet</span>':'')}
+setInterval(()=>document.querySelectorAll('.typing:not([hidden])').forEach(tyTick),1000);
 function pinBottom(el){const th=el.querySelector('.thread');if(!th)return;th.dataset.pin='1';const go=()=>{if(th.dataset.pin==='1')th.scrollTop=th.scrollHeight};go();requestAnimationFrame(()=>{go();requestAnimationFrame(go)});setTimeout(go,300);setTimeout(go,1200);
   if(!th.dataset.pinw){th.dataset.pinw=1;th.addEventListener('load',go,true);th.addEventListener('wheel',()=>{th.dataset.pin=''},{passive:true});th.addEventListener('touchmove',()=>{th.dataset.pin=''},{passive:true});
     th.addEventListener('scroll',()=>{if(th.scrollHeight-th.scrollTop-th.clientHeight<40&&th.dataset.pin!=='1'&&th._wasUser)th.dataset.pin=''})}}
