@@ -44,3 +44,8 @@ textarea.fl-input{height:auto;min-height:var(--fl-input-h);padding:9px 12px;line
 .fl-input::placeholder{color:var(--fl-faint)}
 .fl-input:focus{border-color:var(--fl-cyan);box-shadow:0 0 0 3px var(--fl-accent-wash2)}
 .fl-btn[hidden],.fl-chip[hidden],.fl-tab[hidden],.fl-input[hidden]{display:none!important}
+/* success: the one Approve action */
+.fl-success{background:var(--fl-st-done);color:#04261a;border-color:transparent}
+.fl-success:hover:not([aria-disabled=true]):not(:disabled){filter:brightness(1.07)}
+:root{--fl-st-todo:#8fb8ff}
+.fl-danger{background:var(--fl-st-failed);color:#2a0707;border-color:transparent}.fl-danger:hover:not(:disabled){filter:brightness(1.07)}

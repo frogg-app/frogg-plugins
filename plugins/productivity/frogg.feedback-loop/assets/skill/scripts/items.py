@@ -4,10 +4,12 @@
   items.py render <id> <before|-> <after|-> <caption> [beforeCaption] [afterCaption]
   items.py set <id> <field> <value>        (field: title|area|notes|statusNote)
   items.py clear-renders <id>
+  items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
+Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board column mapping.
 """
 import json, os, sys, fcntl, datetime, tempfile
 F = os.environ.get('ITEMS_JSON', '@VFL_ROOT@/site/items.json')
-ST = {'pending', 'rendering', 'done', 'no-ui', 'failed', 'iterating', 'in-review', 'open', 'closed'}
+ST = {'todo', 'pending', 'rendering', 'done', 'no-ui', 'failed', 'iterating', 'in-review', 'open', 'closed'}
 def die(m): print(m, file=sys.stderr); sys.exit(2)
 a = sys.argv[1:]
 if len(a) < 2: die(__doc__)
@@ -42,10 +44,14 @@ with open(F + '.lock', 'a') as lk:
     elif cmd == 'set':
         if len(a) < 4 or a[2] not in ('title', 'area', 'notes', 'statusNote'): die(__doc__)
         it[a[2]] = a[3]
+    elif cmd == 'order':
+        if len(a) < 3: die(__doc__)
+        try: it['order'] = round(float(a[2]), 6)
+        except ValueError: die('order must be a number')
     elif cmd == 'clear-renders':
         it['renders'] = []
     else: die(__doc__)
-    it['updatedAt'] = now
+    if cmd != 'order': it['updatedAt'] = now
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(F), prefix='.items.', suffix='.tmp')
     with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False); f.write('\n')
     os.chmod(tmp, 0o644); os.replace(tmp, F)

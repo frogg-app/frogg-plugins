@@ -81,6 +81,23 @@ Measured on Opus with a 16 KB rundown, first turn of each:
 - Item headers have a GitHub link and a one-click Mark done (`POST /api/items/:id/done`). "All" hides done items unless "Include done" is ticked.
 - Agents reference the issue as `(#N)` in commits and comment on the issue once merged; they never close or relabel it unless the reviewer asks.
 
+## Board
+
+List | Board tabs (remembered per browser; `#board` deep-links). Columns map item statuses:
+
+| Column | Statuses | Users can drop here |
+| --- | --- | --- |
+| Backlog | `open`, `pending`, `closed` (new from GitHub lands here) | yes (sets `open`) |
+| To do | `todo` (reviewer-set, means triaged) | yes |
+| In progress | `iterating`, `rendering`, `failed` | no: agents put items here |
+| Review | `in-review` | yes |
+| Done | `done`, `no-ui` | yes (approves an in-review thread) |
+
+- Moves go through `POST /api/items/<id>/move` `{to?, order?, cancel?}` as the signed-in user and add a "Moved to X by user" chip to the item's chat. Moving never starts an agent.
+- Dragging out of In progress while an agent works asks for confirmation; on confirm the server cancels the agent's task through the daemon (`cancelAgent`), marks the thread failed with "Task cancelled by user", then moves. `VFL_CANCEL_MOCK=1` skips the daemon for scratch tests.
+- Order within a column is the item's `order` number (`items.py order <id> <n>`); items without one keep file order.
+- A ticket opens the List card as a modal. The header shows Approve while the item is in review (moves it to Done), otherwise Mark done. Request changes = type in the item's chat.
+
 ## Chat panel (internally "lead")
 
 - A floating Chat button opens a drawer (full screen on mobile) with one page-level orchestrator. It is a feedback thread with `itemId: "lead"`, forked from the same warm base, and its first prompt adds the page API and guardrails (`LEAD_RULES` in `feedback-worker.mjs`).

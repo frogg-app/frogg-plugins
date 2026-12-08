@@ -9,6 +9,7 @@
   feedback.py action <fid> <author> '<json {title,details,items}>'   (lead proposes an action card; prints action id)
   feedback.py decide <actionId> <confirmed|cancelled>   (reviewer only, via the page)
   feedback.py forwarded <fid>          (mark reviewer messages as delivered to an agent)
+  feedback.py cancelled <fid> <by>     (reviewer cancelled the agent's task from the Board: thread -> failed, 'Task cancelled by <by>' chip)
   feedback.py moved <itemId> <text>  (board move: status chip in the item's latest thread; a thread-less item gets a 'note' thread, which no agent picks up)
   feedback.py list [itemId]
 """
@@ -42,6 +43,14 @@ with open(F + '.lock', 'a') as lk:
                'author': str(e.get('author') or '')[:60], 'createdAt': now(), 'state': 'new', 'history': []}
         out['messages'] = [{'role': 'reviewer', 'author': out['author'] or 'reviewer', 'text': out['text'], 'at': out['createdAt'], 'forwarded': False, **({'attachments': ATT} if ATT else {})}]
         fb.append(out)
+    elif cmd == 'cancelled':
+        if len(a) < 2: die(__doc__)
+        out = next((x for x in fb if x['id'] == a[0]), None)
+        if not out: die(f'no feedback {a[0]}')
+        t = now(); txt = f'Task cancelled by {str(a[1])[:60]}'
+        out['state'] = 'failed'; out['note'] = txt
+        out.setdefault('history', []).append({'state': 'failed', 'at': t, 'note': txt})
+        out.setdefault('messages', []).append({'role': 'reviewer', 'author': 'status', 'status': 'failed', 'text': txt, 'at': t, 'forwarded': True})
     elif cmd == 'moved':
         if len(a) < 2: die(__doc__)
         t = now(); chip = {'role': 'reviewer', 'author': 'status', 'status': 'moved', 'text': str(a[1])[:200], 'at': t, 'forwarded': True}

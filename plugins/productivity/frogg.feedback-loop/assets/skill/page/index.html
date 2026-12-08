@@ -50,7 +50,7 @@ h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em;flex:1;min-widt
 
 /* status colours */
 .s-pending{--c:var(--faint)}.s-rendering{--c:var(--cyan)}.s-done{--c:var(--mint)}
-.s-no-ui{--c:var(--violet)}.s-in-review{--c:var(--cyan2)}.s-open{--c:var(--fl-st-open)}.s-closed{--c:var(--faint)}.s-failed{--c:var(--coral)}.s-iterating{--c:var(--amber)}
+.s-no-ui{--c:var(--violet)}.s-in-review{--c:var(--cyan2)}.s-open{--c:var(--fl-st-open)}.s-closed{--c:var(--faint)}.s-failed{--c:var(--coral)}.s-iterating{--c:var(--amber)}.s-todo{--c:var(--fl-st-todo)}
 .chip[class*=" s-"] .dot{background:var(--c)}
 .pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 28%,transparent);white-space:nowrap}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
@@ -165,17 +165,20 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 #leadFab{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:15;display:flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 14px;border-radius:999px;border:0;background:var(--cyan);color:var(--on-accent);font-weight:700;font-size:14px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 #leadFab.unread::after{content:"";position:absolute;top:6px;right:8px;width:10px;height:10px;border-radius:50%;background:var(--coral);border:2px solid var(--cyan)}
 #leadFab.busy span::after{content:" ·";animation:blink 1.4s infinite}
-body.lead-open #leadFab{display:none}
-#ilead{position:fixed;z-index:16;top:0;right:0;bottom:0;width:min(520px,100vw);margin:0;border-radius:0;border:0;border-left:1px solid var(--line2);background:var(--panel);box-shadow:-20px 0 60px rgba(0,0,0,.5);display:flex;flex-direction:column}
+@media (max-width:719px){body.lead-open #leadFab{display:none}}
+#ilead{position:fixed;z-index:16;right:calc(18px + env(safe-area-inset-right));bottom:calc(78px + env(safe-area-inset-bottom));width:min(720px,calc(100vw - 36px));height:min(760px,80vh,calc(100vh - 100px));margin:0;border-radius:16px;border:1px solid var(--line2);background:var(--panel);box-shadow:0 24px 70px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden}
+#ilead.min{height:auto}#ilead.min .body .thread,#ilead.min .body .typing,#ilead.min .body .fbf,#ilead.min .body .atts,#ilead.min .body .fberr{display:none}
+#ilead .fbtop{cursor:grab;user-select:none}#ilead.moving .fbtop{cursor:grabbing}
+#ilead .lmin{flex:none}
 #ilead[hidden]{display:none}
 #ilead .body{display:flex!important;flex-direction:column;flex:1;min-height:0;padding:0;border:0}
 #ilead .fb{position:static;flex:1;min-height:0;height:auto;max-height:none;margin:0;border:0;border-radius:0}
-#ilead .thread{flex:1;max-height:none}
+#ilead .thread{flex:1;max-height:none;min-width:0;overflow-x:hidden}#ilead .fb{width:100%;min-width:0}#ilead .actblk{max-width:calc(100% - 34px);min-width:0}
 #ilead .fbtop{padding:calc(12px + env(safe-area-inset-top)) 12px 12px 16px}
 #ilead .lt{flex:1;min-width:0;display:flex;flex-direction:column}#ilead .lt h3{font-size:15px}#ilead .lt span{font-size:12px;color:var(--faint)}
 #ilead .lclose{all:unset;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--muted)}#ilead .lclose:hover{background:var(--wash2)}
 #ilead .fbf{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-@media (max-width:719px){#ilead{width:100vw;border-left:0}}
+@media (max-width:719px){#ilead{inset:0!important;width:100vw;height:auto;border:0;border-radius:0}#ilead .lmin{display:none}#ilead .fbtop{cursor:default}}
 .acard{max-width:min(92%,560px);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 7%,var(--raise));border-radius:14px;padding:10px 12px;font-size:13.5px}
 .acard.s-confirmed{border-color:color-mix(in srgb,var(--mint) 45%,transparent);background:color-mix(in srgb,var(--mint) 6%,var(--raise))}
 .acard.s-cancelled{opacity:.6}
@@ -343,6 +346,18 @@ body{background:radial-gradient(1100px 420px at 88% -8%,rgba(37,181,200,.13),tra
 #leadFab{box-shadow:0 8px 24px -10px rgba(0,0,0,.6)}#leadFab.unread::after{border-color:var(--fl-blue)}
 .revbar{background:color-mix(in srgb,var(--fl-cyan) 10%,var(--fl-surface));color:var(--fl-cyan-bright)}
 .item,.tk{background:var(--fl-surface)}.fb{background:var(--fl-bg2)}
+
+/* board v2 */
+#board{grid-template-columns:repeat(5,minmax(220px,1fr))}
+.bch .sp{flex:1}.bch{gap:8px}.bnote{font-size:11px;color:var(--faint)}
+.bcol.nodrop{outline:1px solid color-mix(in srgb,var(--fl-st-failed) 55%,transparent);outline-offset:4px;border-radius:12px;background:color-mix(in srgb,var(--fl-st-failed) 6%,transparent)}
+body.nodrop-tk,body.nodrop-tk *{cursor:not-allowed!important}
+.tk .agb{font-size:11.5px;font-weight:600;color:var(--amber)}
+#flConfirm{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:var(--fl-backdrop)}
+#flConfirm[hidden]{display:none}
+#flConfirm .cbox{width:min(440px,calc(100vw - 32px));padding:20px;border-radius:14px;background:var(--fl-surface);border:1px solid var(--line2);box-shadow:0 24px 70px rgba(0,0,0,.6)}
+#flConfirm .cm{margin:0 0 18px;font-size:15px;line-height:1.5}#flConfirm .cb{display:flex;justify-content:flex-end;gap:8px}
+#flToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:41;padding:9px 14px;border-radius:10px;background:var(--fl-raise2);border:1px solid color-mix(in srgb,var(--fl-st-failed) 45%,transparent);color:var(--text);font-size:13px}#flToast[hidden]{display:none}
 }
 </style>
 </head>
@@ -352,7 +367,7 @@ body{background:radial-gradient(1100px 420px at 88% -8%,rgba(37,181,200,.13),tra
   <div class="bar" id="chips"></div>
   <div class="tools"><input class="fl-input search" id="q" type="search" placeholder="Filter by #, title or area" autocomplete="off"><label class="incd"><input type="checkbox" id="incDone"> Include done</label><button class="fl-btn fl-ghost ghost" id="expand">Expand all</button></div>
 </div></header>
-<div class="wrap"><main id="list"></main><div id="board" hidden></div></div><div id="bmBack" hidden></div>
+<div class="wrap"><main id="list"></main><div id="board" hidden></div></div><div id="bmBack" hidden></div><div id="flConfirm" role="alertdialog" aria-modal="true" aria-labelledby="flcm" hidden><div class="cbox"><p class="cm" id="flcm"></p><div class="cb"><button type="button" class="fl-btn fl-secondary no">Keep working</button><button type="button" class="fl-btn fl-danger ok">Cancel task and move</button></div></div></div>
 
 <button id="leadFab" type="button" aria-label="Open Chat" title="Chat: ask about any items, statuses or areas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span></button>
 <div id="lb" role="dialog" aria-modal="true" aria-label="Render viewer">
@@ -371,8 +386,8 @@ body{background:radial-gradient(1100px 420px at 88% -8%,rgba(37,181,200,.13),tra
 
 <script>
 (()=>{
-const STATUSES=['in-review','iterating','failed','rendering','open','pending','done','no-ui'];
-const LABEL={'in-review':'In review',open:'Open',closed:'Closed',pending:'Pending',rendering:'Rendering',done:'Done','no-ui':'No UI',failed:'Failed',iterating:'Iterating'};
+const STATUSES=['in-review','todo','iterating','failed','rendering','open','pending','done','no-ui'];
+const LABEL={'in-review':'In review',todo:'To do',open:'Open',closed:'Closed',pending:'Pending',rendering:'Rendering',done:'Done','no-ui':'No UI',failed:'Failed',iterating:'Iterating'};
 const FLABEL={sending:'Sending',new:'New',queued:'Queued','in-progress':'In progress',addressed:'Approved','in-review':'In review',failed:'Failed',waiting:'Waiting on you',note:'Status'};
 const POLL=5000,MAXTXT=4000;
 const $=id=>document.getElementById(id);
@@ -414,7 +429,7 @@ const activeAgent=itemId=>{const f=[...(fb[itemId]||[])].reverse().find(x=>x.sta
 function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
   const gu=it.github&&it.github.url||(GHREPO&&/^\d+$/.test(it.id)?`https://github.com/${GHREPO}/issues/${it.id}`:'');
-  const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status!=='done'?`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">✓ Done</span>`:''}</span>`;
+  const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?'':inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
   return`<span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
 }
 function contentHTML(it){
@@ -475,7 +490,7 @@ function addFiles(el,files){const id=el.dataset.id,err=el.querySelector('.fberr'
 function drawPend(el){const list=pend[el.dataset.id]||[],box=el.querySelector('.atts');box.hidden=!list.length;
   box.innerHTML=list.map((a,i)=>`<span class="pch">${a.blob?`<img src="${esc(a.blob)}" alt="">`:'<span class="ic">📄</span>'}<span class="nm">${esc(a.name)}</span><span class="sz">${fsize(a.size)}</span><button type="button" class="rm" data-i="${i}" aria-label="Remove ${esc(a.name)}">✕</button></span>`).join('')}
 function formHTML(){
-  return`<div class="fberr" role="status"></div><div class="atts" hidden></div><form class="fbf" novalidate><input type="file" class="fpick" multiple hidden><button type="button" class="fl-btn fl-icon fl-lg clip" aria-label="Attach files" title="Attach images or files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><textarea class="fl-input" name="text" rows="1" maxlength="${MAXTXT}" placeholder="Message…" aria-label="Message"></textarea><button class="fl-btn fl-primary fl-icon fl-lg send" type="submit" aria-label="Send"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button></form>`;
+  return`<div class="fberr" role="status"></div><div class="atts" hidden></div><form class="fbf" novalidate><input type="file" class="fpick" multiple hidden><button type="button" class="fl-btn fl-icon fl-lg clip" aria-label="Attach files" title="Attach images or files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><textarea class="fl-input" name="text" rows="1" maxlength="${MAXTXT}" placeholder="Request changes or ask a question…" aria-label="Message"></textarea><button class="fl-btn fl-primary fl-icon fl-lg send" type="submit" aria-label="Send"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button></form>`;
 }
 function drawThread(el,fl){const th=el.querySelector('.thread'),near=th.dataset.pin==='1'||th.scrollHeight-th.scrollTop-th.clientHeight<80||!th.dataset.drawn;
   const msgs=chatOf(fl);
@@ -483,7 +498,6 @@ function drawThread(el,fl){const th=el.querySelector('.thread'),near=th.dataset.
   if(ab){let k=-1;msgs.forEach((m,i)=>{if(m.role==='agent'&&m.author!=='status')k=i});parts.splice(k>=0?k+1:parts.length,0,ab)}
   th.innerHTML=msgs.length||ab?parts.join(''):`<div class="emptyc">${el.dataset.id==='lead'?'No messages yet. Ask what is in review, what is blocked, or to pick up an item.':'No messages yet. Say what should change and an agent will pick it up.'}</div>`;
   const last=fl[fl.length-1],busy=fl.some(f=>f.state==='in-progress'),wait=fl.some(f=>f.state==='new'||f.state==='queued'||f.state==='sending');
-  const rb=el.querySelector('.revbar');rb.hidden=!(last&&last.state==='in-review');if(last)rb.dataset.fid=last.id;
   const pill=el.querySelector('.fbtop .pill');pill.hidden=!last;if(last){pill.className='pill f-'+last.state;pill.textContent=FLABEL[last.state]||last.state}
   const ty=el.querySelector('.typing');ty.hidden=!(busy||wait);
   if(busy||wait){const ag=[...msgs].reverse().find(m=>m.role==='agent'&&m.author!=='status');
@@ -495,7 +509,7 @@ function pinBottom(el){const th=el.querySelector('.thread');if(!th)return;th.dat
     th.addEventListener('scroll',()=>{if(th.scrollHeight-th.scrollTop-th.clientHeight<40&&th.dataset.pin!=='1'&&th._wasUser)th.dataset.pin=''})}}
 let leadSig='';
 function leadEl(){let el=$('ilead');if(el)return el;el=document.createElement('section');el.className='item lead open';el.id='ilead';el.dataset.id='lead';el.hidden=true;
-  el.innerHTML=`<div class="body"><div class="fb"><div class="fbtop"><div class="lt"><h3>Chat</h3><span>Ask about any items, statuses or areas</span></div><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span><button type="button" class="fl-btn fl-icon lclose" aria-label="Close Chat">✕</button></div><div class="thread"></div><div class="revbar" hidden><span>Ready for your review</span><button type="button" class="fl-btn fl-primary fl-sm rv-ok">Approve</button><button type="button" class="fl-btn fl-secondary fl-sm rv-chg">Request changes</button></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`;
+  el.innerHTML=`<div class="body"><div class="fb"><div class="fbtop"><div class="lt"><h3>Chat</h3><span>Ask about any items, statuses or areas</span></div><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span><button type="button" class="fl-btn fl-icon lmin" aria-label="Minimise Chat" title="Minimise">–</button><button type="button" class="fl-btn fl-icon lclose" aria-label="Close Chat" title="Close (Esc)">✕</button></div><div class="thread"></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`;
   $('list').appendChild(el);el.querySelector('.fbf textarea').placeholder='Ask anything… e.g. "summarise what\'s in review"';return el}
 function drawLead(){const el=leadEl(),fl=fb['lead']||[],s=JSON.stringify(fl)+JSON.stringify(act['lead']||null);
   if(s!==leadSig){leadSig=s;drawThread(el,fl)}
@@ -515,7 +529,7 @@ function renderList(){
     seen.add(it.id);
     let el=document.getElementById('i'+it.id);
     if(!el){el=document.createElement('section');el.className='item';el.id='i'+it.id;el.dataset.id=it.id;
-      el.innerHTML=`<button class="head" aria-expanded="false"></button><div class="body"><div class="content"></div><div class="fb"><div class="fbtop"><h3>Chat</h3><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span></div><div class="thread"></div><div class="revbar" hidden><span>Ready for your review</span><button type="button" class="fl-btn fl-primary fl-sm rv-ok">Approve</button><button type="button" class="fl-btn fl-secondary fl-sm rv-chg">Request changes</button></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`}
+      el.innerHTML=`<button class="head" aria-expanded="false"></button><div class="body"><div class="content"></div><div class="fb"><div class="fbtop"><h3>Chat</h3><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span></div><div class="thread"></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`}
     const s=JSON.stringify(it),fl=fb[it.id]||[],fs=JSON.stringify(fl)+JSON.stringify(act[it.id]||null);
     const changed=sig[it.id]!==undefined&&(sig[it.id]!==s||fsig[it.id]!==fs);
     if(sig[it.id]!==s||fsig[it.id]!==fs)el.querySelector('.head').innerHTML=headHTML(it);
@@ -592,11 +606,11 @@ function connect(){
 }
 
 $('incDone').checked=incDone;$('incDone').addEventListener('change',e=>{incDone=e.target.checked;save('incDone',incDone);renderChips();renderList()});
-$('list').addEventListener('click',async e=>{const ok=e.target.closest('.rv-ok');const ch=e.target.closest('.rv-chg');if(!ok&&!ch)return;const el=e.target.closest('.item'),rb=el.querySelector('.revbar');
-  if(ch){const t=el.querySelector('.fbf textarea');t.placeholder='What should change? (sent to the same agent)';t.focus();return}
+if(0)$('list').addEventListener('click',async e=>{const ok=e.target.closest('.rv-ok');const ch=e.target.closest('.rv-chg');if(!ok&&!ch)return;const el=e.target.closest('.item'),rb=el.querySelector('.revbar');
+  if(ch){const t=el.querySelector('.fbf textarea');t.placeholder='';t.focus();return}
   ok.disabled=true;const r=await fetch(`api/feedback/${encodeURIComponent(rb.dataset.fid)}/approve`,{method:'POST'});if(!r.ok){ok.disabled=false;el.querySelector('.fberr').textContent='Could not approve ('+r.status+')'}else{rawF='';poll(true)}});
 $('leadFab').addEventListener('click',()=>setLead($('ilead').hidden));
-$('list').addEventListener('click',async e=>{const lc=e.target.closest('.lclose');if(lc){setLead(false);return}
+$('list').addEventListener('click',async e=>{const lc=e.target.closest('.lclose');if(lc){setLead(false);return}const lm=e.target.closest('.lmin');if(lm){const p=$('ilead');p.classList.toggle('min');lm.textContent=p.classList.contains('min')?'▢':'–';lm.title=p.classList.contains('min')?'Restore':'Minimise';return}
   const b=e.target.closest('.ac-ok,.ac-no');if(!b)return;b.disabled=true;
   const r=await fetch(`api/lead/action/${encodeURIComponent(b.dataset.aid)}/${b.classList.contains('ac-ok')?'confirm':'cancel'}`,{method:'POST'});
   if(!r.ok){b.disabled=false;const j=await r.json().catch(()=>({}));b.closest('.fb').querySelector('.fberr').textContent=j.error||('Error '+r.status)}else{rawF='';poll(true)}});
@@ -735,90 +749,118 @@ lb.addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches
 connect();poll(true);setInterval(()=>poll(false),POLL);setInterval(tick,15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!es||es.readyState===2)connect();poll(true)}});
 
-// List | Board views; the board ticket opens the real item card as a modal
-const BCOLS=[['Open',['open','pending']],['In progress',['iterating','rendering','failed']],['In review',['in-review']],['Done',['done','no-ui']]];
-const BPILL={'Open':'s-open','In progress':'s-iterating','In review':'s-in-review','Done':'s-done'};
-const bMatch=it=>(!q||(('#'+it.id+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q)));
-const bCols=()=>BCOLS.map(([n,ss])=>[n,items.filter(it=>ss.includes(it.status)&&bMatch(it))]);
+// List | Board views; a board ticket opens the real item card as a modal.
+// Board columns (statuses → column). Users drop into Backlog / To do / Review / Done; In progress belongs to agents.
+//   Backlog: open, pending, closed (new from GitHub lands here until triaged)   To do: todo (reviewer-set)
+//   In progress: iterating, rendering, failed   Review: in-review   Done: done, no-ui
+const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'todo'],['In progress',['iterating','rendering','failed'],null],['Review',['in-review'],'in-review'],['Done',['done','no-ui'],'done']];
+const BPILL={'Backlog':'s-open','To do':'s-todo','In progress':'s-iterating','Review':'s-in-review','Done':'s-done'};
+const TO=BCOLS.map(c=>c[2]),TOL={open:'Backlog',todo:'To do','in-review':'Review',done:'Done'};
+const colOf=st=>BCOLS.findIndex(c=>c[1].includes(st));
+const bMatch=it=>!q||(('#'+it.id+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q));
+const eo=it=>typeof it.order==='number'?it.order:(items.indexOf(it)+1)*1000;
+const bCols=()=>BCOLS.map(([n,ss])=>[n,items.filter(it=>ss.includes(it.status)&&bMatch(it)).sort((a,b)=>eo(a)-eo(b))]);
 const bOrder=()=>bCols().flatMap(c=>c[1].map(it=>it.id));
 let bsig='';
 function thumbOf(it){for(let i=it.renders.length-1;i>=0;i--){const r=it.renders[i],f=r.after||r.before;if(f)return imgUrl(f,it)}return''}
+const inReview=it=>it.status==='in-review'||((fb[it.id]||[]).slice(-1)[0]||{}).state==='in-review';
 function renderBoard(){
-  document.body.classList.toggle('vboard',view==='board');$('expand').hidden=view==='board';$('board').hidden=view!=='board';
+  document.body.classList.toggle('vboard',view==='board');$('board').hidden=view!=='board';$('expand').hidden=view==='board';
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
-  if(view!=='board')return;
-  const cols=bCols(),s=JSON.stringify([load('doneCollapsed',false),cols.map(c=>c[1].map(it=>[it.id,it.title,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state])),modalId]);
+  if(view!=='board'||drag&&drag.on)return;
+  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,!!activeAgent(it.id)])),modalId]);
   if(s===bsig)return;bsig=s;
-  const dc=load('doneCollapsed',false);
-  $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span><span>${n==='Done'?`<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0];
-    return`<button type="button" class="tk ${it.id===modalId?'cur':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt=""></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span><span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
+  $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${TO[ci]?'':'<span class="bnote" title="Agents move tickets here">agents</span>'}<span class="sp"></span><span>${n==='Done'?`<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
+    return`<button type="button" class="tk ${it.id===modalId?'cur':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span><span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?'<span class="agb">Agent working</span>':last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 function setView(v){view=v;save('view',v);history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
 function bmOpen(id){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
-  const el=$('i'+id);if(!el)return;el.scrollTop=0;bmDecorate(el);el.querySelector('.bmbar .bmx').focus({preventScroll:true});pinBottom(el)}
+  const el=$('i'+id);if(!el)return;bmDecorate(el);el.querySelector('.bmbar .bmx').focus({preventScroll:true});pinBottom(el)}
 function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if(x.parentNode!==el)x.remove()});
-  const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),cur=TO[colOf(it&&it.status)]||'';
+  const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=colOf(it&&it.status);
   let bar=el.querySelector(':scope > .bmbar');
   if(!bar){bar=document.createElement('div');bar.className='bmbar';
-    bar.innerHTML=`<span class="bmpos"></span><span class="sp"></span><label class="bmstl">Status <select class="fl-input bmst" aria-label="Move to status">${TO.map(v=>`<option value="${v}">${TOL[v]}</option>`).join('')}</select></label><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-bm="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-bm="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon bmx" aria-label="Close" title="Close (Esc)">✕</button>`;
+    bar.innerHTML=`<span class="bmpos"></span><span class="sp"></span><label class="bmstl">Status <select class="fl-input bmst" aria-label="Move to column">${BCOLS.map(([n,,to],i)=>`<option value="${to||''}" ${to?'':'disabled'}>${esc(n)}${to?'':' (agents)'}</option>`).join('')}</select></label><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-bm="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-bm="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon bmx" aria-label="Close" title="Close (Esc)">✕</button>`;
     el.prepend(bar)}
-  bar.querySelector('.bmpos').textContent=`${k+1} of ${o.length} · ${it?TOL[cur]||'':''}`;
-  const sel=bar.querySelector('.bmst');if(document.activeElement!==sel)sel.value=cur}
+  bar.querySelector('.bmpos').textContent=`${k+1} of ${o.length} · ${ci>=0?BCOLS[ci][0]:''}`;
+  const sel=bar.querySelector('.bmst');if(document.activeElement!==sel)sel.selectedIndex=Math.max(0,ci)}
 function bmClose(){const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
   const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:false})}
 function bmStep(d){const o=bOrder();if(!o.length)return;const k=o.indexOf(modalId);bmOpen(o[(k<0?0:k+d+o.length)%o.length])}
 const _rl=renderList;renderList=function(){_rl();renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
 document.querySelector('.vtabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b&&b.dataset.v!==view)setView(b.dataset.v)});
+$('bmBack').addEventListener('click',bmClose);
+$('list').addEventListener('click',e=>{const x=e.target.closest('.item.modal .bmbar .bmx');if(x){e.stopPropagation();bmClose();return}
+  const n=e.target.closest('.item.modal [data-bm]');if(n){e.stopPropagation();bmStep(+n.dataset.bm)}},true);
+window.addEventListener('keydown',e=>{if(!modalId||lb.classList.contains('on')||!$('ilead').hidden||!$('flConfirm').hidden)return;
+  if(e.key==='Escape'){e.preventDefault();bmClose();return}
+  const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable))return;
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();bmStep(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();bmStep(-1)}},true);
+window.addEventListener('hashchange',()=>{const v=location.hash==='#board'?'board':(location.hash===''?'list':view);if(v!==view)setView(v)});
+
+// Moves (drag/drop, status menu, Approve) go through the server as the signed-in user.
+function confirmBox(msg,okLabel){return new Promise(res=>{const d=$('flConfirm');d.querySelector('.cm').textContent=msg;const ok=d.querySelector('.ok'),no=d.querySelector('.no');ok.textContent=okLabel;d.hidden=false;ok.focus();
+  const done=v=>{d.hidden=true;ok.onclick=no.onclick=null;document.removeEventListener('keydown',k,true);res(v)};
+  const k=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(false)}};
+  ok.onclick=()=>done(true);no.onclick=()=>done(false);document.addEventListener('keydown',k,true)})}
+async function moveItem(id,to,order){const it=items.find(x=>x.id===id);if(!it)return;
+  const same=to==null||colOf(it.status)===TO.indexOf(to);if(same&&order==null)return;
+  let cancel=false;
+  if(!same&&activeAgent(id)){cancel=await confirmBox(`An agent is still working on #${id}. Cancel its task and move it to ${TOL[to]}?`,`Cancel task and move`);if(!cancel){bsig='';renderBoard();return}}
+  const prev=[it.status,it.order];if(!same)it.status=to;if(order!=null)it.order=order;bsig='';delete sig[id];renderList();
+  try{const r=await fetch(`api/items/${encodeURIComponent(id)}/move`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...(same?{}:{to}),...(order!=null?{order}:{}),...(cancel?{cancel:true}:{})})});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||('Error '+r.status))}}
+  catch(e){it.status=prev[0];it.order=prev[1];bsig='';delete sig[id];renderList();toastErr(`Could not move #${id}: ${e.message}`)}
+  rawI='';rawF='';poll(true)}
+function toastErr(t){let d=$('flToast');if(!d){d=document.createElement('div');d.id='flToast';d.setAttribute('role','alert');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,5000)}
+$('list').addEventListener('change',e=>{const s=e.target.closest('.item.modal .bmst');if(s&&s.value)moveItem(s.closest('.item').dataset.id,s.value)});
+$('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]');if(a){e.stopPropagation();a.setAttribute('aria-disabled','true');moveItem(a.dataset.approve,'done')}},true);
+
+// Drag and drop: mouse drags after 6px, touch after a 280ms hold. Drops anywhere in a column, at the insertion line.
+let drag=null,noClick=0;
 $('board').addEventListener('click',e=>{const d=e.target.closest('.dc');if(d){save('doneCollapsed',!load('doneCollapsed',false));bsig='';renderBoard();return}
   if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk)});
-// moves: Board drag/drop and the modal status menu, through the server as the signed-in user
-const TO=['open','iterating','in-review','done'],TOL={open:'Open',iterating:'In progress','in-review':'In review',done:'Done'};
-const colOf=st=>BCOLS.findIndex(c=>c[1].includes(st));
-async function moveItem(id,to){const it=items.find(x=>x.id===id);if(!it||colOf(it.status)===TO.indexOf(to))return;
-  const prev=it.status;it.status=to;bsig='';delete sig[id];renderList();
-  try{const r=await fetch(`api/items/${encodeURIComponent(id)}/move`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({to})});if(!r.ok)throw new Error(r.status)}
-  catch(e){it.status=prev;bsig='';delete sig[id];renderList();toastErr(`Could not move #${id}`)}
-  rawI='';rawF='';poll(true)}
-function toastErr(t){let d=$('flToast');if(!d){d=document.createElement('div');d.id='flToast';d.setAttribute('role','alert');d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;padding:9px 14px;border-radius:10px;background:var(--fl-raise2);border:1px solid color-mix(in srgb,var(--fl-st-failed) 45%,transparent);color:var(--text);font-size:13px';document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,4000)}
-let drag=null,noClick=0;
 $('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.button>0)return;
   drag={t,id:t.dataset.tk,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,touch:e.pointerType==='touch'};
   if(drag.touch)drag.hold=setTimeout(()=>{if(drag&&!drag.on)startDrag(drag.x,drag.y)},280)});
-function startDrag(x,y){const r=drag.t.getBoundingClientRect();drag.on=true;drag.dx=x-r.left;drag.dy=y-r.top;
+function startDrag(x,y){const r=drag.t.getBoundingClientRect();drag.on=true;drag.dx=x-r.left;drag.dy=y-r.top;drag.src=drag.t.closest('.bcol');
   const g=drag.t.cloneNode(true);g.classList.add('tk-ghost');g.style.setProperty('--w',r.width+'px');document.body.append(g);drag.g=g;
   drag.t.classList.add('dragging');document.body.classList.add('dragging-tk');try{drag.t.setPointerCapture(drag.pid)}catch{}moveGhost(x,y)}
 function colAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('#board .bcol')}
+function slotIn(c,y){const ts=[...c.querySelectorAll('.tk:not(.dragging)')];const k=ts.findIndex(t=>{const r=t.getBoundingClientRect();return y<r.top+r.height/2});return k<0?ts.length:k}
+function clearDrop(){document.querySelectorAll('#board .bcol.drop,#board .bcol.nodrop').forEach(b=>b.classList.remove('drop','nodrop'));document.querySelectorAll('#board .dropline').forEach(l=>l.remove())}
 function moveGhost(x,y){drag.g.style.left=(x-drag.dx)+'px';drag.g.style.top=(y-drag.dy)+'px';
-  const c=colAt(x,y),src=drag.t.closest('.bcol');document.querySelectorAll('#board .bcol.drop').forEach(b=>b!==c&&b.classList.remove('drop'));
-  document.querySelectorAll('#board .dropline').forEach(l=>l.parentNode!==c&&l.remove());
-  if(c&&c!==src){c.classList.add('drop');if(!c.querySelector('.dropline')){const l=document.createElement('div');l.className='dropline';c.querySelector('.bch').after(l)}}
+  const c=colAt(x,y);clearDrop();drag.c=c;drag.slot=null;document.body.classList.toggle('nodrop-tk',!!c&&!TO[+c.dataset.col]&&c!==drag.src);
+  if(c){if(!TO[+c.dataset.col]&&c!==drag.src){c.classList.add('nodrop')}else{c.classList.add('drop');const ts=[...c.querySelectorAll('.tk:not(.dragging)')],k=slotIn(c,y);drag.slot=k;
+    const l=document.createElement('div');l.className='dropline';if(k<ts.length)ts[k].before(l);else (ts.length?ts[ts.length-1].after(l):c.querySelector('.bch').after(l))}}
   const b=$('board'),br=b.getBoundingClientRect();if(x>br.right-40)b.scrollLeft+=14;else if(x<br.left+40)b.scrollLeft-=14}
 window.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pid)return;
   if(!drag.on){const d=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);if(drag.touch){if(d>8){clearTimeout(drag.hold);drag=null}return}if(d<6)return;startDrag(e.clientX,e.clientY)}
   e.preventDefault();moveGhost(e.clientX,e.clientY)},{passive:false});
 function endDrag(e,cancel){if(!drag)return;clearTimeout(drag.hold);const d=drag;drag=null;if(!d.on)return;
-  noClick=Date.now()+300;const c=!cancel&&colAt(e.clientX,e.clientY);d.g.remove();d.t.classList.remove('dragging');document.body.classList.remove('dragging-tk');
-  document.querySelectorAll('#board .bcol.drop').forEach(b=>b.classList.remove('drop'));document.querySelectorAll('#board .dropline').forEach(l=>l.remove());
-  if(c&&c!==d.t.closest('.bcol'))moveItem(d.id,TO[+c.dataset.col])}
+  noClick=Date.now()+300;d.g.remove();d.t.classList.remove('dragging');document.body.classList.remove('dragging-tk','nodrop-tk');
+  const c=!cancel&&d.c,k=d.slot;clearDrop();bsig='';
+  if(!c||k==null){renderBoard();return}
+  const ci=+c.dataset.col,to=TO[ci];if(!to&&c!==d.src){renderBoard();return}
+  const list=bCols()[ci][1].filter(it=>it.id!==d.id),before=list[k-1],after=list[k];
+  const order=before&&after?(eo(before)+eo(after))/2:before?eo(before)+1000:after?eo(after)-1000:1000;
+  moveItem(d.id,c===d.src?null:to,order)}
 window.addEventListener('pointerup',e=>endDrag(e,false));window.addEventListener('pointercancel',e=>endDrag(e,true));
 window.addEventListener('keydown',e=>{if(drag&&drag.on&&e.key==='Escape'){e.stopPropagation();endDrag(e,true)}},true);
 $('board').addEventListener('touchmove',e=>{if(drag&&drag.on)e.preventDefault()},{passive:false});
 $('board').addEventListener('dragstart',e=>e.preventDefault());
-$('list').addEventListener('change',e=>{const s=e.target.closest('.item.modal .bmst');if(s)moveItem(s.closest('.item').dataset.id,s.value)});
-
-$('bmBack').addEventListener('click',bmClose);
-$('list').addEventListener('click',e=>{const x=e.target.closest('.item.modal .bmbar .bmx');if(x){e.stopPropagation();bmClose();return}
-  const n=e.target.closest('.item.modal [data-bm]');if(n){e.stopPropagation();bmStep(+n.dataset.bm)}},true);
-window.addEventListener('keydown',e=>{if(!modalId||lb.classList.contains('on')||!$('ilead').hidden)return;
-  if(e.key==='Escape'){e.preventDefault();bmClose();return}
-  const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable))return;
-  if(e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();bmStep(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();bmStep(-1)}
-  else if((e.key==='Enter'||e.key===' ')&&t&&t.matches('.bmx')){e.preventDefault();bmClose()}},true);
-window.addEventListener('hashchange',()=>{const v=location.hash==='#board'?'board':(location.hash===''?'list':view);if(v!==view)setView(v)});
 renderBoard();
+
+{let mv=null;const P=()=>$('ilead');
+$('list').addEventListener('pointerdown',e=>{const h=e.target.closest('#ilead .fbtop');if(!h||e.target.closest('button,a,select,input')||innerWidth<720||e.button>0)return;
+  const r=P().getBoundingClientRect();mv={dx:e.clientX-r.left,dy:e.clientY-r.top,w:r.width,h:r.height};P().classList.add('moving');h.setPointerCapture(e.pointerId)});
+window.addEventListener('pointermove',e=>{if(!mv)return;const x=Math.min(Math.max(8,e.clientX-mv.dx),innerWidth-mv.w-8),y=Math.min(Math.max(8,e.clientY-mv.dy),innerHeight-mv.h-8);
+  Object.assign(P().style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto'})});
+window.addEventListener('pointerup',()=>{if(mv){mv=null;P().classList.remove('moving')}});
+window.addEventListener('resize',()=>{const p=document.getElementById('ilead');if(p&&p.style.left){const r=p.getBoundingClientRect();if(r.right>innerWidth-8||r.bottom>innerHeight-8)p.style.left=p.style.top=p.style.right=p.style.bottom=''}})}
 })();
 </script>
 </body>

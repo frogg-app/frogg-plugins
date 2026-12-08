@@ -118,6 +118,13 @@ function postFeedback(req, res, who) {
   });
 }
 
+// Cancel an agent's running task through the Frogg daemon (Board: drag out of In progress). VFL_CANCEL_MOCK=1 skips the daemon (scratch tests).
+async function cancelAgent(agentId) {
+  if (process.env.VFL_CANCEL_MOCK === "1") { log("cancel (mock)", agentId); return }
+  const { connectToDaemon } = await import(path.join(process.env.FROGG_CLI_DIST || path.join(process.env.HOME || "@HOME@", ".local/share/frogg/current/daemon/apps/cli/dist"), "utils/client.js"));
+  const c = await connectToDaemon({ host: process.env.VFL_HOST || "@VFL_HOST@", timeout: 20000 });
+  try { await c.cancelAgent(agentId) } catch (e) { throw new Error("cancel failed: " + e.message) } finally { try { await c.close?.() } catch {} }
+}
 // failed-pass lockout check (10 bad attempts / hour / client)
 const lockedOut = ip => (hits.get("bad:" + ip) || []).filter(x => Date.now() - x < 3600e3).length >= 10;
 
@@ -151,26 +158,34 @@ http.createServer((req, res) => {
     return;
   }
   const mv = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/move$/);
-  if (mv && req.method === "POST") { // Board drag/drop and the modal status menu
+  if (mv && req.method === "POST") { // Board drag/drop, the modal status menu and header Approve. Agents own In progress: no moves into it.
     const ip = clientIp(req);
-    if (limited("post:" + ip, 20, 60e3)) return send(res, 429, { error: "Too many requests." });
+    if (limited("post:" + ip, 30, 60e3)) return send(res, 429, { error: "Too many requests." });
     let body = ""; req.on("data", c => { if (body.length < 512) body += c });
     req.on("end", async () => {
-      const LBL = { open: "Open", iterating: "In progress", "in-review": "In review", done: "Done" };
-      let to; try { to = String(JSON.parse(body).to || "") } catch { return send(res, 400, { error: "Bad JSON." }) }
-      if (!LBL[to]) return send(res, 400, { error: "Bad status." });
+      const LBL = { open: "Backlog", todo: "To do", "in-review": "Review", done: "Done" };
+      let j; try { j = JSON.parse(body || "{}") } catch { return send(res, 400, { error: "Bad JSON." }) }
+      const to = j.to == null ? null : String(j.to), order = j.order == null ? null : Number(j.order);
+      if (to !== null && !LBL[to]) return send(res, 400, { error: to === "iterating" ? "In progress is set by agents." : "Bad status." });
+      if (order !== null && !Number.isFinite(order)) return send(res, 400, { error: "Bad order." });
+      if (to === null && order === null) return send(res, 400, { error: "Nothing to do." });
       let items = []; try { const d = JSON.parse(fs.readFileSync(path.join(ROOT, "items.json"), "utf8")); items = Array.isArray(d) ? d : d.items } catch {}
       if (!items.some(x => String(x.id) === mv[1])) return send(res, 404, { error: "Unknown item." });
       const by = who || "reviewer", env = { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", FEEDBACK_JSON: path.join(ROOT, "feedback.json"), ITEMS_JSON: path.join(ROOT, "items.json") };
       const run = (script, args) => new Promise((ok, no) => execFile("python3", [path.join(TOOLS, script), ...args], { timeout: 10000, env }, (err, out, eo) => err ? no(new Error(String(eo || err.message))) : ok(out)));
       try {
-        let fl = []; try { fl = JSON.parse(fs.readFileSync(path.join(ROOT, "feedback.json"), "utf8")).feedback.filter(f => String(f.itemId) === mv[1]) } catch {}
-        const last = fl[fl.length - 1];
-        if (to === "done" && last && last.state === "in-review") { await run("feedback.py", ["approve", last.id]); await run("items.py", ["status", mv[1], "done", `approved by ${by}`]) }
-        else await run("items.py", ["status", mv[1], to, `${to === "done" ? "marked done" : "moved to " + LBL[to]} by ${by}`]);
-        await run("feedback.py", ["moved", mv[1], `Moved to ${LBL[to]} by ${by}`]);
-      } catch (e) { log("move failed", mv[1], e.message.slice(0, 160)); return send(res, 500, { error: "Could not save." }) }
-      log("move", mv[1], to, ip); send(res, 200, { ok: true }); push("items.json"); push("feedback.json");
+        if (to !== null) {
+          let fl = []; try { fl = JSON.parse(fs.readFileSync(path.join(ROOT, "feedback.json"), "utf8")).feedback.filter(f => String(f.itemId) === mv[1]) } catch {}
+          const last = fl[fl.length - 1], busy = [...fl].reverse().find(f => f.state === "in-progress" && f.agentId);
+          if (busy && !j.cancel) return send(res, 409, { error: "An agent is still working on this item.", agentId: busy.agentId });
+          if (busy) { await cancelAgent(busy.agentId); await run("feedback.py", ["cancelled", busy.id, by]); log("cancel agent", busy.agentId, mv[1], ip) }
+          if (to === "done" && last && last.state === "in-review") { await run("feedback.py", ["approve", last.id]); await run("items.py", ["status", mv[1], "done", `approved by ${by}`]) }
+          else await run("items.py", ["status", mv[1], to, `${to === "done" ? "marked done" : "moved to " + LBL[to]} by ${by}`]);
+          await run("feedback.py", ["moved", mv[1], to === "done" && last && last.state === "in-review" ? `Approved by ${by}` : `Moved to ${LBL[to]} by ${by}`]);
+        }
+        if (order !== null) await run("items.py", ["order", mv[1], String(order)]);
+      } catch (e) { log("move failed", mv[1], e.message.slice(0, 160)); return send(res, 500, { error: /cancel/i.test(e.message) ? "Could not cancel the agent." : "Could not save." }) }
+      log("move", mv[1], to, order, ip); send(res, 200, { ok: true }); push("items.json"); push("feedback.json");
     });
     return;
   }
