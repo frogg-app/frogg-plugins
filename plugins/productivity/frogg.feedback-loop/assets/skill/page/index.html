@@ -364,7 +364,8 @@ body.nodrop-tk,body.nodrop-tk *{cursor:not-allowed!important}
 .bcol{min-height:calc(100vh - var(--hh,150px) - 40px);padding-bottom:12px}
 body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 
-.item:not(.modal),.tk{position:relative}
+.item:not(.modal),.tk:not(.tk-ghost){position:relative}
+.tk.tk-ghost{position:fixed}
 }
 </style>
 </head>
@@ -435,7 +436,7 @@ const aLink=(id,inner,cls='')=>{const u=aUrl(id);return u?`<a class="alink ${cls
 const runStart=id=>{const f=[...(fb[id]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);if(!f)return null;const h=[...(f.history||[])].reverse().find(x=>x.state==='in-progress');return (h&&h.at)||f.startedAt||null};
 const wkDur=t=>{const s=Math.max(0,Math.floor((Date.now()-Date.parse(t))/1000));if(!isFinite(s))return'';const h=Math.floor(s/3600),m=Math.floor(s/60)%60,ss=s%60,p=n=>String(n).padStart(2,'0');return h?`${h}h ${p(m)}m`:`${m}m ${p(ss)}s`};
 const wkSpan=id=>{const t=runStart(id);return activeAgent(id)?`<span class="fl-wk" data-wk="${esc(t||'')}">Working${t?' · '+wkDur(t):''}</span>`:''};
-setInterval(()=>document.querySelectorAll('.fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent='Working · '+wkDur(t)}),1000);
+setInterval(()=>document.querySelectorAll(':not(.dragging):not(.tk-ghost)>.bd>.fl-wk[data-wk],.item .fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent='Working · '+wkDur(t)}),1000);
 const activeAgent=itemId=>{const f=[...(fb[itemId]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);return f?f.agentId:null};
 function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
@@ -839,7 +840,7 @@ $('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data
   drag={t,id:t.dataset.tk,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,touch:e.pointerType==='touch'};
   if(drag.touch)drag.hold=setTimeout(()=>{if(drag&&!drag.on)startDrag(drag.x,drag.y)},280)});
 function startDrag(x,y){const r=drag.t.getBoundingClientRect();drag.on=true;drag.dx=x-r.left;drag.dy=y-r.top;drag.src=drag.t.closest('.bcol');
-  const g=drag.t.cloneNode(true);g.classList.add('tk-ghost');g.style.setProperty('--w',r.width+'px');document.body.append(g);drag.g=g;
+  const g=drag.t.cloneNode(true);g.classList.remove('fl-working','dragging','cur');g.querySelectorAll('[data-wk]').forEach(w=>w.removeAttribute('data-wk'));g.removeAttribute('data-tk');g.setAttribute('aria-hidden','true');g.classList.add('tk-ghost');g.style.setProperty('--w',r.width+'px');document.body.append(g);drag.g=g;
   drag.t.classList.add('dragging');document.body.classList.add('dragging-tk');try{drag.t.setPointerCapture(drag.pid)}catch{}moveGhost(x,y)}
 // Hit-test by column X range only: anywhere over a column (header, gaps, empty space below) is a drop into it.
 function colAt(x,y){const b=$('board'),br=b.getBoundingClientRect();if(x<br.left||x>br.right)return null;let best=null,bd=1/0;
