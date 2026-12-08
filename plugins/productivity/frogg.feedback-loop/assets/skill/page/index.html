@@ -358,6 +358,11 @@ body.nodrop-tk,body.nodrop-tk *{cursor:not-allowed!important}
 #flConfirm .cbox{width:min(440px,calc(100vw - 32px));padding:20px;border-radius:14px;background:var(--fl-surface);border:1px solid var(--line2);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 #flConfirm .cm{margin:0 0 18px;font-size:15px;line-height:1.5}#flConfirm .cb{display:flex;justify-content:flex-end;gap:8px}
 #flToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:41;padding:9px 14px;border-radius:10px;background:var(--fl-raise2);border:1px solid color-mix(in srgb,var(--fl-st-failed) 45%,transparent);color:var(--text);font-size:13px}#flToast[hidden]{display:none}
+
+/* columns stretch to the board's full height so empty space below the last card is a drop zone */
+#board{align-items:stretch}
+.bcol{min-height:calc(100vh - var(--hh,150px) - 40px);padding-bottom:12px}
+body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 }
 </style>
 </head>
@@ -829,7 +834,9 @@ $('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data
 function startDrag(x,y){const r=drag.t.getBoundingClientRect();drag.on=true;drag.dx=x-r.left;drag.dy=y-r.top;drag.src=drag.t.closest('.bcol');
   const g=drag.t.cloneNode(true);g.classList.add('tk-ghost');g.style.setProperty('--w',r.width+'px');document.body.append(g);drag.g=g;
   drag.t.classList.add('dragging');document.body.classList.add('dragging-tk');try{drag.t.setPointerCapture(drag.pid)}catch{}moveGhost(x,y)}
-function colAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.closest('#board .bcol')}
+// Hit-test by column X range only: anywhere over a column (header, gaps, empty space below) is a drop into it.
+function colAt(x,y){const b=$('board'),br=b.getBoundingClientRect();if(x<br.left||x>br.right)return null;let best=null,bd=1/0;
+  for(const c of b.querySelectorAll('.bcol')){const r=c.getBoundingClientRect();if(r.right<br.left||r.left>br.right)continue;const d=x<r.left?r.left-x:x>r.right?x-r.right:0;if(d<bd){bd=d;best=c}}return best}
 function slotIn(c,y){const ts=[...c.querySelectorAll('.tk:not(.dragging)')];const k=ts.findIndex(t=>{const r=t.getBoundingClientRect();return y<r.top+r.height/2});return k<0?ts.length:k}
 function clearDrop(){document.querySelectorAll('#board .bcol.drop,#board .bcol.nodrop').forEach(b=>b.classList.remove('drop','nodrop'));document.querySelectorAll('#board .dropline').forEach(l=>l.remove())}
 function moveGhost(x,y){drag.g.style.left=(x-drag.dx)+'px';drag.g.style.top=(y-drag.dy)+'px';
