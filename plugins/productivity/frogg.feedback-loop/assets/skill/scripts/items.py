@@ -6,6 +6,7 @@
   items.py clear-renders <id>
   items.py upsert <id> '<json>'           (merge title|area|notes|body|attachments|source|github|status; creates the item)
   items.py agent <id> <start|review|end>   (feedback.py calls this: start -> iterating (remembers prevStatus), review -> in-review, end -> prevStatus)
+  items.py assign <id> '<json list of names>'  (#167: the ticket's assignees; [] clears)
   items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
   items.py archive <id> | restore <id>     (moves the item between items.json and archive.json)
   items.py archive-done [days]             (archives every done/no-ui item; with days, only those untouched that long)
@@ -100,6 +101,14 @@ with open(F + '.lock', 'a') as lk:
         if len(a) < 3: die(__doc__)
         try: it['order'] = round(float(a[2]), 6)
         except ValueError: die('order must be a number')
+    elif cmd == 'assign':
+        if len(a) < 3: die(__doc__)
+        try: names = json.loads(a[2])
+        except ValueError: die('assign needs a JSON list')
+        if not isinstance(names, list): die('assign needs a JSON list')
+        names = list(dict.fromkeys(str(n).strip()[:64] for n in names if str(n).strip()))[:10]
+        if names: it['assignees'] = names
+        else: it.pop('assignees', None)
     elif cmd == 'clear-renders':
         it['renders'] = []
     else: die(__doc__)

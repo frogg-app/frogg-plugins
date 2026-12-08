@@ -426,6 +426,17 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 .tref{color:var(--cyan2);text-decoration:none;border-bottom:1px dotted currentColor;font-weight:600}.tref:hover{color:var(--cyan)}
 #refAc{position:fixed;z-index:40;max-height:280px;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);padding:4px}
 #refAc .rao{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--muted);min-width:0}#refAc .rao b{color:var(--cyan2);flex:none}#refAc .rao span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#refAc .rao.on,#refAc .rao:hover{background:var(--wash2);color:var(--text)}
+/* #167: share link, assignees */
+.hlink.gh,.mdone,.hcopy,.hasg{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);text-decoration:none;cursor:pointer;white-space:nowrap}
+.hcopy:hover,.hasg:hover{background:var(--wash2);color:var(--text)}.hcopy.ok{color:var(--fl-st-done,var(--text));border-color:currentColor}
+.hasg{display:inline-flex;align-items:center;gap:5px}.hasg.none{border-style:dashed}
+.av{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:9.5px;font-weight:700;color:#111;flex:none;text-transform:uppercase;letter-spacing:0}
+.avs{display:inline-flex}.avs .av+.av{margin-left:-5px;box-shadow:0 0 0 1.5px var(--fl-raise,#1b1b1b)}
+#asgPop{position:fixed;z-index:42;min-width:210px;max-height:300px;overflow:auto;padding:6px;border-radius:12px;background:var(--fl-raise2);border:1px solid var(--line2);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+#asgPop[hidden]{display:none}#asgPop .ah{font-size:11px;color:var(--faint);padding:4px 8px 6px}
+#asgPop label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:13px;cursor:pointer;color:var(--text)}#asgPop label:hover{background:var(--wash2)}
+#asgPop label small{margin-left:auto;color:var(--faint);font-size:11px}#asgPop input{accent-color:var(--amber)}
+#asgPop .ae{padding:8px;font-size:12px;color:var(--faint)}
 </style>
 </head>
 <body>
@@ -467,7 +478,7 @@ const save=(k,v)=>{try{v==null?localStorage.removeItem(LS+k):localStorage.setIte
 {const u=new URL(location.href),k=u.searchParams.get('k');if(k){save('key',k);u.searchParams.delete('k');history.replaceState(null,'',u.pathname+u.search+u.hash)}}
 let items=[],fb={},rawI='',rawF='',lastOk=0,filter=load('filter',null),q='';
 const manual=load('open',{});
-let view=location.hash==='#board'?'board':location.hash==='#archive'?'archive':load('view','list')==='board'?'board':'list',modalId=null;
+let view=/^#\/./.test(location.hash)?'board':location.hash==='#board'?'board':location.hash==='#archive'?'archive':load('view','list')==='board'?'board':'list',modalId=null;
 const sig={},fsig={};
 
 function ago(t){if(!t)return'';const ms=Date.now()-Date.parse(t);if(!isFinite(ms))return'';const s=Math.max(0,Math.round(ms/1000));
@@ -501,10 +512,15 @@ const startingOf=id=>{const f=(fb[id]||[]).slice(-1)[0];return !!f&&(f.state==='
 const wkSpan=id=>{const t=runStart(id),n=agentOf(id);return activeAgent(id)?`<span class="fl-wk" data-wk="${esc(t||'')}" data-pre="${esc(n?(n.length>28?n.slice(0,27)+'…':n)+' · ':'')}" title="${esc(n)}">${n?esc(n.length>28?n.slice(0,27)+'…':n)+' · ':''}Working${t?' · '+wkDur(t):''}</span>`:startingOf(id)?'<span class="fl-wk">Starting agent…</span>':''};
 setInterval(()=>document.querySelectorAll(':not(.dragging):not(.tk-ghost)>.bd>.fl-wk[data-wk],.item .fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent=(e.dataset.pre||'')+'Working · '+wkDur(t)}),1000);
 const activeAgent=itemId=>{const f=[...(fb[itemId]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);return f?f.agentId:null};
+const AVC=['#e7b66b','#8fd19e','#86b7f0','#e59a9a','#c4a1ef','#7fd6d0','#f0c08a'];
+const avOf=n=>{let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;return`<span class="av" style="background:${AVC[h%AVC.length]}" title="${esc(n)}">${esc(String(n).replace(/[^\p{L}\p{N}]/gu,'').slice(0,1)||'?')}</span>`};
+const avsOf=it=>(it.assignees||[]).length?`<span class="avs">${it.assignees.slice(0,3).map(avOf).join('')}</span>`:'';
+const tkUrl=id=>location.origin+location.pathname+'#/'+encodeURIComponent(id);
 function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
   const gu=it.github&&it.github.url||(GHREPO&&/^\d+$/.test(it.id)?`https://github.com/${GHREPO}/issues/${it.id}`:'');
-  const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?`<span class="fl-btn fl-ghost fl-sm" data-archive="${esc(it.id)}" role="button" tabindex="0" title="Move to the archive">Archive</span>`:inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
+  const as=it.assignees||[],asg=`<span class="hasg ${as.length?'':'none'}" data-assign="${esc(it.id)}" role="button" tabindex="0" title="${as.length?'Assigned to '+esc(as.join(', '))+' · change':'Assign someone'}">${as.length?avsOf(it)+esc(as.length>1?as[0]+' +'+(as.length-1):as[0]):'+ Assign'}</span>`;
+  const tools=`<span class="htools">${asg}<span class="hcopy" data-copy="${esc(it.id)}" role="button" tabindex="0" title="Copy a link to this ticket">Copy link</span>${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?`<span class="fl-btn fl-ghost fl-sm" data-archive="${esc(it.id)}" role="button" tabindex="0" title="Move to the archive">Archive</span>`:inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
   return`<span class="num" title="${esc('#'+refOf(it))}">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta">${wkSpan(it.id)}<span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${ptag(it)}${areaOf(it)?`<span>${esc(areaOf(it))}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
 }
 // #175: routine status notes (moves, approvals, agent start/stop) are already chat chips; only failed/blocked/cancelled get a slim dismissible callout.
@@ -527,7 +543,7 @@ const codeOf=it=>PCODE[projOf(it)]||'';
 const refOf=it=>(codeOf(it)?codeOf(it)+'-':'')+it.id;
 function findRef(code,n){const it=items.find(x=>String(x.id)===String(+n)||String(x.id)===n);if(!it)return null;if(code&&codeOf(it)!==code)return null;return it}
 function linkRefs(h){return h.split(/(<a\b[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]+>)/).map(seg=>seg[0]==='<'?seg:seg.replace(/(^|[^\w&\/#-])#(?:([A-Z]{2,5})-)?(\d{1,6})\b/g,(m,pre,code,n)=>{const it=findRef(code,n);if(!it)return m;
-  return`${pre}<a class="tref" href="#" data-ref="${esc(it.id)}" title="${esc('#'+refOf(it)+' · '+it.title)}">#${code?esc(code)+'-':''}${esc(n)}</a>`})).join('')}
+  return`${pre}<a class="tref" href="#/${esc(it.id)}" data-ref="${esc(it.id)}" title="${esc('#'+refOf(it)+' · '+it.title)}">#${code?esc(code)+'-':''}${esc(n)}</a>`})).join('')}
 function md(src){
   const blocks=[];let t=String(src||'').replace(/```[^\n]*\n?([\s\S]*?)```/g,(_,c)=>{blocks.push('<pre><code>'+esc(c.replace(/\n$/,''))+'</code></pre>');return'\u0000'+(blocks.length-1)+'\u0000'});
   const inline=s=>{const codes=[];s=s.replace(/`([^`\n]+)`/g,(_,c)=>{codes.push('<code>'+esc(c)+'</code>');return'\u0001'+(codes.length-1)+'\u0001'});
@@ -703,6 +719,7 @@ function applyFeedback(d,t){
 let hashDone=false;
 function redraw(){
   renderChips();renderList();lbSync();
+  if(!hashDone&&items.length&&tkHash()!=null){hashDone=true;route()}
   if(!hashDone&&items.length){hashDone=true;const hm=/^#i(.+)$/.exec(location.hash);if(hm&&!items.some(x=>x.id===hm[1]))loadArch().then(()=>{if(arch.some(x=>x.id===hm[1])){setView('archive');history.replaceState(null,'',location.pathname+location.search+'#i'+hm[1]);archShow(hm[1])}});if(location.hash&&!/^#(board|archive)$/.test(location.hash)){const el=document.querySelector(location.hash);if(el&&el.classList.contains('item')){manual[el.dataset.id]=true;renderList();el.scrollIntoView({block:'start'})}}}
   tick();
 }
@@ -896,11 +913,11 @@ function renderBoard(){
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
   if(view!=='board'||drag&&drag.on)return;
-  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,projOf(it),proj,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id),agentOf(it.id),startingOf(it.id)])),modalId]);
+  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,projOf(it),proj,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id),agentOf(it.id),startingOf(it.id),it.assignees])),modalId]);
   if(s===bsig)return;bsig=s;
   const hasBl=cols[5][1].length>0;$('board').classList.toggle('hasbl',hasBl);
   $('board').innerHTML=cols.map(([n,l],ci)=>n==='Blocked'&&!l.length?'':`<section class="bcol ${n==='Blocked'?'blockedcol':''} ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}${n==='Blocked'?'<span class="bnote" title="Set by agents with set-status.sh blocked; hidden when empty">waiting on something</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
-    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}"><span class="tm1"${areaOf(it)?` title="${esc(areaOf(it))}"`:''}><span>#${esc(it.id)}</span>${ptag(it)}${agoSpan(it.updatedAt)}</span>${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tt">${esc(it.title)}</span>${it.status==='blocked'?`<span class="blw"><b>Waiting on</b> ${esc(it.statusNote||'unspecified')}</span>`:''}${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
+    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}"><span class="tm1"${areaOf(it)?` title="${esc(areaOf(it))}"`:''}><span>#${esc(it.id)}</span>${ptag(it)}${avsOf(it)}${agoSpan(it.updatedAt)}</span>${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tt">${esc(it.title)}</span>${it.status==='blocked'?`<span class="blw"><b>Waiting on</b> ${esc(it.statusNote||'unspecified')}</span>`:''}${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 // Archive (#169): archive.json is loaded only when needed; archived tickets keep renders and threads
 let arch=[],archRaw='',archLoading=0;
@@ -913,19 +930,19 @@ function renderArch(){const q=$('aq').value.trim().toLowerCase().replace(/^#/,''
     return`<button type="button" class="ac" data-aid="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt=""></span>`:''}<span class="am"><span class="code">#${esc(it.id)}</span><span class="sp"></span><span class="pill s-${esc(it.status)}">${LABEL[it.status]||esc(it.status)}</span></span><span class="at">${esc(it.title)}</span><span class="af">${areaOf(it)?`<span class="ar">${esc(areaOf(it))}</span><span>·</span>`:''}<span>archived ${agoSpan(it.archivedAt)}</span></span></button>`}).join(''):`<div class="arempty">${arch.length?'No archived tickets match.':'Nothing archived yet. Done tickets can be archived from the board.'}</div>`;
   if(archCur)archShow(archCur)}
 // Archived ticket opens in the same large modal as the Board (read-only, plus Restore)
-function archShow(id){const it=arch.find(x=>x.id===id);if(!it)return archClose();if(!archCur)archRet=document.activeElement;archCur=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');
+function archShow(id,noUrl){const it=arch.find(x=>x.id===id);if(!it)return archClose();if(!noUrl)tkSet(id);if(!archCur)archRet=document.activeElement;archCur=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');
   let el=$('arcm');if(!el){el=document.createElement('div');el.id='arcm';el.className='item modal open arcm';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');document.body.append(el)}
   const k=archList.findIndex(x=>x.id===id),th=chatOf(fb[id]||[]);el.dataset.id=id;
-  el.innerHTML=`<div class="bmbar"><span class="bmpos">${k>=0?`${k+1} of ${archList.length} · `:''}Archived ${agoSpan(it.archivedAt)}</span><span class="sp"></span><button type="button" class="fl-btn fl-secondary fl-sm" data-restore="${esc(id)}">Restore to board</button><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-am="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-am="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon fl-sm bmx" aria-label="Close" title="Close (Esc)">✕</button></div><div class="head">${headHTML(it).replace(/<span class="fl-btn[^"]*"[^>]*data-archive[^>]*>Archive<\/span>/,'')}</div><div class="body"><div class="content">${contentHTML(it)}</div>${th.length?`<div class="fb"><div class="thread athread">${th.map((m,i)=>msgHTML(m,th[i-1])).join('')}</div></div>`:''}</div>`;
+  el.innerHTML=`<div class="bmbar"><span class="bmpos">${k>=0?`${k+1} of ${archList.length} · `:''}Archived ${agoSpan(it.archivedAt)}</span><span class="sp"></span><button type="button" class="fl-btn fl-secondary fl-sm" data-restore="${esc(id)}">Restore to board</button><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-am="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-am="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon fl-sm bmx" aria-label="Close" title="Close (Esc)">✕</button></div><div class="head">${headHTML(it).replace(/<span class="fl-btn[^"]*"[^>]*data-archive[^>]*>Archive<\/span>/,'').replace(/<span class="hasg[^"]*"[^>]*>.*?<\/span>(?=<span class="hcopy)/,'')}</div><div class="body"><div class="content">${contentHTML(it)}</div>${th.length?`<div class="fb"><div class="thread athread">${th.map((m,i)=>msgHTML(m,th[i-1])).join('')}</div></div>`:''}</div>`;
   el.querySelector('.bmx').focus({preventScroll:true})}
-function archClose(){if(!archCur)return;const id=archCur;archCur=null;$('arcm')?.remove();if(!modalId){$('bmBack').hidden=true;document.body.classList.remove('bm-open')}
+function archClose(noUrl){if(!archCur)return;const id=archCur;archCur=null;if(noUrl!==true)tkUnset();$('arcm')?.remove();if(!modalId){$('bmBack').hidden=true;document.body.classList.remove('bm-open')}
   (document.querySelector(`.ac[data-aid="${CSS.escape(id)}"]`)||archRet)?.focus?.()}
 function archStep(d){if(!archList.length)return;const k=archList.findIndex(x=>x.id===archCur);archShow(archList[(k<0?0:k+d+archList.length)%archList.length].id)}
 document.addEventListener('click',e=>{const m=e.target.closest('#arcm');if(!m)return;
   if(e.target.closest('.bmx')){archClose();return}const n=e.target.closest('[data-am]');if(n){archStep(+n.dataset.am);return}
   const r=e.target.closest('[data-restore]');if(r){r.disabled=true;const id=r.dataset.restore;archClose();archCall(`api/items/${encodeURIComponent(id)}/restore`,'restore #'+id)}});
 $('bmBack').addEventListener('click',archClose);
-window.addEventListener('keydown',e=>{if(!archCur||lb.classList.contains('on'))return;
+window.addEventListener('keydown',e=>{if(!archCur||(document.getElementById('asgPop')&&!document.getElementById('asgPop').hidden)||lb.classList.contains('on'))return;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();archClose();return}
   const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable)||e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();archStep(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();archStep(-1)}},true);
@@ -934,9 +951,17 @@ $('aq').addEventListener('input',renderArch);
 $('arl').addEventListener('click',e=>{const c=e.target.closest('.ac');if(c)archShow(c.dataset.aid)});
 document.addEventListener('click',async e=>{const a=e.target.closest('[data-archive]');if(a){e.stopPropagation();const id=a.dataset.archive;a.setAttribute('aria-disabled','true');if(modalId===id)bmClose();archCall(`api/items/${encodeURIComponent(id)}/archive`,'archive #'+id);return}
   const all=e.target.closest('[data-archall]');if(all){e.stopPropagation();const n=items.filter(x=>x.status==='done'||x.status==='no-ui').length;if(await confirmBox(`Archive all ${n} done tickets? They leave the board and stay searchable under Archive.`,'Archive all'))archCall('api/archive-done','archive done tickets')}},true);
-function setView(v){if(v!=='archive')archClose();view=v;if(v!=='archive')save('view',v);else loadArch();history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
+function setView(v,noUrl){if(v!=='archive')archClose(noUrl===true);view=v;if(v!=='archive')save('view',v);else loadArch();if(v!=='board'&&modalId)bmClose(false,noUrl===true);if(noUrl!==true)history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
-function bmOpen(id,focusChat){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
+// #167: an open ticket is #/<id> in the URL. Opening pushes a history entry, stepping replaces it, closing goes back.
+let tkPushed=false,tkY=null;try{history.scrollRestoration='manual'}catch{}const tkHash=()=>{const m=/^#\/(?:[A-Za-z]+-)?([A-Za-z0-9_-]{1,20})$/.exec(location.hash);return m?decodeURIComponent(m[1]):null};
+function tkSet(id){const h='#/'+encodeURIComponent(id);if(location.hash===h)return;if(tkHash()!=null)history.replaceState(null,'',location.pathname+location.search+h);else{tkY=window.scrollY;history.pushState({tk:1},'',location.pathname+location.search+h);tkPushed=true}}
+function tkUnset(){if(tkHash()==null)return;if(tkPushed&&history.state&&history.state.tk){tkPushed=false;history.back()}else{tkPushed=false;history.replaceState(null,'',location.pathname+location.search+(view==='board'?'#board':view==='archive'?'#archive':''))}}
+function route(){const id=tkHash();
+  if(id==null){if(tkY!=null){const y=tkY;tkY=null;const k=()=>window.scrollTo(0,y);k();requestAnimationFrame(k);setTimeout(k,60)}if(modalId)bmClose(true,true);if(archCur)archClose(true);const v=location.hash==='#board'?'board':location.hash==='#archive'?'archive':(location.hash===''?'list':view);if(v!==view)setView(v,true);return}
+  if(items.some(x=>x.id===id)){if(archCur)archClose(true);if(view!=='board')setView('board',true);if(modalId!==id)bmOpen(id,false,true);return}
+  loadArch().then(()=>{if(arch.some(x=>x.id===id)){if(modalId)bmClose(true,true);if(view!=='archive')setView('archive',true);archShow(id,true)}})}
+function bmOpen(id,focusChat,noUrl){if(!items.some(x=>x.id===id))return;if(!noUrl)tkSet(id);if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
   const el=$('i'+id);if(!el)return;bmDecorate(el);const ta=focusChat&&!matchMedia('(pointer:coarse)').matches&&el.querySelector('.fbf textarea');(ta||el.querySelector('.bmbar .bmx')).focus({preventScroll:true});pinBottom(el)}
 function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if(x.parentNode!==el)x.remove()});
   const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=it?colOfIt(it):-1;
@@ -946,7 +971,7 @@ function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if
     el.prepend(bar)}
   bar.querySelector('.bmpos').textContent=`${k+1} of ${o.length} · ${ci>=0?BCOLS[ci][0]:''}`;
   const v=bar.querySelector('#bmstv'),c=Math.max(0,ci);v.className='pill '+BCLS[c];v.textContent=BCOLS[c][0];bar.querySelector('.bmst').dataset.ci=c}
-function bmClose(quiet){stClose(false);const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
+function bmClose(quiet,noUrl){stClose(false);const id=modalId;modalId=null;if(!noUrl&&id)tkUnset();$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
   const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:!!quiet})}
 function bmStep(d){const o=bOrder();if(!o.length)return;const k=o.indexOf(modalId);bmOpen(o[(k<0?0:k+d+o.length)%o.length])}
 const _rl=renderList;renderList=function(){_rl();for(const it of items){const el=document.getElementById('i'+it.id);if(el)el.classList.toggle('fl-working',!!activeAgent(it.id))}renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
@@ -954,12 +979,13 @@ document.querySelector('.vtabs').addEventListener('click',e=>{const b=e.target.c
 $('bmBack').addEventListener('click',bmClose);
 $('list').addEventListener('click',e=>{const x=e.target.closest('.item.modal .bmbar .bmx');if(x){e.stopPropagation();bmClose();return}
   const n=e.target.closest('.item.modal [data-bm]');if(n){e.stopPropagation();bmStep(+n.dataset.bm)}},true);
-window.addEventListener('keydown',e=>{if(!modalId||stm||lb.classList.contains('on')||!$('ilead').hidden||!$('flConfirm').hidden)return;
+const asgOn=()=>{const p=$('asgPop');return !!p&&!p.hidden};
+window.addEventListener('keydown',e=>{if(!modalId||stm||asgOn()||lb.classList.contains('on')||!$('ilead').hidden||!$('flConfirm').hidden)return;
   if(e.key==='Escape'){e.preventDefault();bmClose();return}
   const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable))return;
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();bmStep(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();bmStep(-1)}},true);
-window.addEventListener('hashchange',()=>{const v=location.hash==='#board'?'board':location.hash==='#archive'?'archive':(location.hash===''?'list':view);if(v!==view)setView(v)});
+window.addEventListener('popstate',route);window.addEventListener('hashchange',route);
 
 // Moves (drag/drop, status menu, Approve) go through the server as the signed-in user.
 function confirmBox(msg,okLabel){return new Promise(res=>{const d=$('flConfirm');d.querySelector('.cm').textContent=msg;const ok=d.querySelector('.ok'),no=d.querySelector('.no');ok.textContent=okLabel;d.hidden=false;ok.focus();
@@ -975,6 +1001,22 @@ async function moveItem(id,to,order){const it=items.find(x=>x.id===id);if(!it)re
     if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||('Error '+r.status))}}
   catch(e){it.status=prev[0];it.order=prev[1];bsig='';delete sig[id];renderList();toastErr(`Could not move #${id}: ${e.message}`)}
   rawI='';rawF='';poll(true)}
+function toastOk(t){toastErr(t);const d=$('flToast');d.style.borderColor='var(--line2)';clearTimeout(d._t);d._t=setTimeout(()=>{d.hidden=true;d.style.borderColor=''},2200)}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();return ok}}
+let ppl=null,pplAt=0;async function loadPeople(){if(ppl&&Date.now()-pplAt<60e3)return ppl;try{const j=await (await fetch('api/people',{cache:'no-store'})).json();ppl=j.people||[];pplAt=Date.now()}catch{ppl=ppl||[]}return ppl}
+function asgClose(){const p=$('asgPop');if(p){p.hidden=true;p.dataset.id=''}}
+async function asgOpen(btn){const id=btn.dataset.assign;let p=$('asgPop');if(!p){p=document.createElement('div');p.id='asgPop';p.setAttribute('role','dialog');p.setAttribute('aria-label','Assignees');document.body.append(p)}
+  if(!p.hidden&&p.dataset.id===id)return asgClose();p.dataset.id=id;p.hidden=false;p.innerHTML='<div class="ae">Loading people…</div>';const place=()=>{const r=btn.getBoundingClientRect(),w=Math.max(220,p.offsetWidth);p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';p.style.top=Math.min(innerHeight-p.offsetHeight-8,r.bottom+6)+'px'};place();
+  const list=await loadPeople(),it=items.find(x=>x.id===id);if(!it||p.dataset.id!==id)return;const cur=it.assignees||[],names=[...new Set([...list.map(x=>x.name),...cur])];
+  p.innerHTML=`<div class="ah">Assign #${esc(id)}${it.github&&it.github.number?' · syncs to GitHub':''}</div>`+(names.length?names.map(n=>{const g=(list.find(x=>x.name===n)||{}).github;return`<label><input type="checkbox" value="${esc(n)}" ${cur.includes(n)?'checked':''}>${avOf(n)}<span>${esc(n)}</span>${g&&g!==n?`<small>@${esc(g)}</small>`:g?'<small>GitHub</small>':''}</label>`}).join(''):'<div class="ae">No people yet. Add them to people.json.</div>');place();p.querySelector('input')?.focus()}
+document.addEventListener('change',async e=>{const c=e.target.closest('#asgPop input[type=checkbox]');if(!c)return;const p=$('asgPop'),id=p.dataset.id,want=[...p.querySelectorAll('input:checked')].map(x=>x.value);p.querySelectorAll('input').forEach(x=>x.disabled=true);
+  try{const r=await fetch(`api/items/${encodeURIComponent(id)}/assignees`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({assignees:want})});if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||('Error '+r.status))}const it=items.find(x=>x.id===id);if(it){if(want.length)it.assignees=want;else delete it.assignees;rawI='';renderList()}}catch(err){toastErr('Could not change assignees: '+err.message);c.checked=!c.checked}
+  p.querySelectorAll('input').forEach(x=>x.disabled=false);poll(true)});
+document.addEventListener('click',async e=>{const cp=e.target.closest('[data-copy]');if(cp){e.stopPropagation();e.preventDefault();const ok=await copyText(tkUrl(cp.dataset.copy));if(ok){cp.classList.add('ok');cp.textContent='Copied ✓';setTimeout(()=>{cp.classList.remove('ok');cp.textContent='Copy link'},1600)}else toastErr('Could not copy. The link is '+tkUrl(cp.dataset.copy));return}
+  const a=e.target.closest('[data-assign]');if(a){e.stopPropagation();e.preventDefault();asgOpen(a);return}
+  if(!e.target.closest('#asgPop'))asgClose()},true);
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-copy],[data-assign]')){e.preventDefault();e.stopPropagation();e.target.click()}if(e.key==='Escape'&&$('asgPop')&&!$('asgPop').hidden){e.stopPropagation();e.preventDefault();asgClose()}},true);
+window.addEventListener('scroll',e=>{if(!(e.target&&e.target.closest&&e.target.closest('#asgPop')))asgClose()},true);
 function toastErr(t){let d=$('flToast');if(!d){d=document.createElement('div');d.id='flToast';d.setAttribute('role','alert');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,5000)}
 // Status popover (#174): pill trigger, coloured pill options, Blocked shown but agent-only.
 const BCLS=['s-open','s-todo','s-iterating','s-in-review','s-done','s-blocked'];
