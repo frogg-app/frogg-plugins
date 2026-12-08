@@ -407,6 +407,9 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 .tk .ex *{margin:0!important;padding:0!important;font-size:inherit!important;display:inline}.tk .ex li::after,.tk .ex p::after,.tk .ex .mdh::after{content:" · "}
 .tk .tatt{font-size:11.5px;color:var(--faint)}
 }
+.tref{color:var(--cyan2);text-decoration:none;border-bottom:1px dotted currentColor;font-weight:600}.tref:hover{color:var(--cyan)}
+#refAc{position:fixed;z-index:40;max-height:280px;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);padding:4px}
+#refAc .rao{display:flex;gap:10px;align-items:baseline;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--muted);min-width:0}#refAc .rao b{color:var(--cyan2);flex:none}#refAc .rao span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#refAc .rao.on,#refAc .rao:hover{background:var(--wash2);color:var(--text)}
 </style>
 </head>
 <body>
@@ -457,8 +460,8 @@ const agoSpan=(t,p='')=>t?`<span class="ago" data-t="${esc(t)}" data-p="${esc(p)
 const isOpen=it=>it.id===modalId||(it.id in manual?manual[it.id]:(it.status==='iterating'||it.status==='failed'));
 const imgUrl=(f,it)=>(f=f&&String(f).replace(/^\/.*\/site\/img\//,''),f)&&/^(uploads\/|blob:)/.test(f)?f:f?('img/'+encodeURIComponent(f).replace(/%2F/g,'/')+(it.updatedAt?'?v='+encodeURIComponent(it.updatedAt):'')):'';
 let incDone=load('incDone',false),proj=load('proj','');
-const projOf=it=>it.project||'frogg-app',pOk=it=>!proj||projOf(it)===proj,ptag=it=>`<span class="ptag" title="Project">${esc(projOf(it))}</span>`;
-const matches=it=>pOk(it)&&(filter==='gh'?it.source==='github':filter?it.status===filter:(incDone||it.status!=='done'))&&(!q||(('#'+it.id+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q)));
+const projOf=it=>it.project||'frogg-app',pOk=it=>!proj||projOf(it)===proj,ptag=it=>`<span class="ptag" title="Project · refs as #${esc(refOf(it))}">${codeOf(it)?esc(codeOf(it))+' · ':''}${esc(projOf(it))}</span>`;
+const matches=it=>pOk(it)&&(filter==='gh'?it.source==='github':filter?it.status===filter:(incDone||it.status!=='done'))&&(!q||(('#'+it.id+' #'+refOf(it)+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q)));
 const openFb=id=>(fb[id]||[]).filter(f=>f.state!=='addressed'&&f.state!=='note').length;
 
 function shot(it,r,ri,side){
@@ -486,7 +489,7 @@ function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
   const gu=it.github&&it.github.url||(GHREPO&&/^\d+$/.test(it.id)?`https://github.com/${GHREPO}/issues/${it.id}`:'');
   const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?`<span class="fl-btn fl-ghost fl-sm" data-archive="${esc(it.id)}" role="button" tabindex="0" title="Move to the archive">Archive</span>`:inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
-  return`<span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta">${wkSpan(it.id)}<span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${ptag(it)}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
+  return`<span class="num" title="${esc('#'+refOf(it))}">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta">${wkSpan(it.id)}<span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${ptag(it)}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
 }
 // #175: routine status notes (moves, approvals, agent start/stop) are already chat chips; only failed/blocked/cancelled get a slim dismissible callout.
 const noteDis=()=>load('noteDis',{});
@@ -502,12 +505,19 @@ function contentHTML(it){
       :`<p class="empty">${it.status==='no-ui'?'No UI change to render.':it.status==='done'?'No renders attached.':'No renders yet.'}</p>`);
 }
 function msgsOf(f){return f.messages&&f.messages.length?f.messages:[{role:'reviewer',author:f.author||'reviewer',text:f.text,at:f.createdAt}]}
+// #168: per-project ticket codes, #N / #CODE-N links and # autocomplete. Numbers are the GitHub issue number.
+const PCODE={'frogg-app':'FRG','feedback-loop':'FFL','frogg-discord-plugin':'FDP'};
+const codeOf=it=>PCODE[projOf(it)]||'';
+const refOf=it=>(codeOf(it)?codeOf(it)+'-':'')+it.id;
+function findRef(code,n){const it=items.find(x=>String(x.id)===String(+n)||String(x.id)===n);if(!it)return null;if(code&&codeOf(it)!==code)return null;return it}
+function linkRefs(h){return h.split(/(<a\b[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]+>)/).map(seg=>seg[0]==='<'?seg:seg.replace(/(^|[^\w&\/#-])#(?:([A-Z]{2,5})-)?(\d{1,6})\b/g,(m,pre,code,n)=>{const it=findRef(code,n);if(!it)return m;
+  return`${pre}<a class="tref" href="#" data-ref="${esc(it.id)}" title="${esc('#'+refOf(it)+' · '+it.title)}">#${code?esc(code)+'-':''}${esc(n)}</a>`})).join('')}
 function md(src){
   const blocks=[];let t=String(src||'').replace(/```[^\n]*\n?([\s\S]*?)```/g,(_,c)=>{blocks.push('<pre><code>'+esc(c.replace(/\n$/,''))+'</code></pre>');return'\u0000'+(blocks.length-1)+'\u0000'});
   const inline=s=>{const codes=[];s=s.replace(/`([^`\n]+)`/g,(_,c)=>{codes.push('<code>'+esc(c)+'</code>');return'\u0001'+(codes.length-1)+'\u0001'});
     s=esc(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
       .replace(/(^|[\s(])(https?:\/\/[^\s<)*]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
-      .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>');
+      .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>');s=linkRefs(s);
     return s.replace(/\u0001(\d+)\u0001/g,(_,i)=>codes[i])};
   const out=[];let list=null;
   const LI=/^\s*([-*]|\d+[.)])\s+/;
@@ -988,6 +998,20 @@ window.addEventListener('pointermove',e=>{if(!mv)return;const x=Math.min(Math.ma
 window.addEventListener('pointerup',()=>{if(mv){mv=null;P().classList.remove('moving')}});
 window.addEventListener('resize',()=>{const p=document.getElementById('ilead');if(p&&p.style.left){const r=p.getBoundingClientRect();if(r.right>innerWidth-8||r.bottom>innerHeight-8)p.style.left=p.style.top=p.style.right=p.style.bottom=''}})}
 })();
+
+// #168: # autocomplete in every composer
+{const box=document.createElement('div');box.id='refAc';box.setAttribute('role','listbox');box.hidden=true;document.body.append(box);let ta=null,st=0,sel=0,hits=[];
+  const close=()=>{box.hidden=true;ta=null;hits=[]};
+  const draw=()=>{box.innerHTML=hits.map((it,i)=>`<div class="rao ${i===sel?'on':''}" role="option" data-i="${i}"><b>#${esc(refOf(it))}</b><span>${esc(it.title)}</span></div>`).join('');const o=box.children[sel];o&&o.scrollIntoView({block:'nearest'})};
+  const pick=i=>{const it=hits[i];if(!it||!ta)return;const v=ta.value,end=ta.selectionStart,ins='#'+refOf(it)+' ';ta.value=v.slice(0,st)+ins+v.slice(end);const c=st+ins.length;ta.setSelectionRange(c,c);ta.focus();ta.dispatchEvent(new Event('input',{bubbles:true}));close()};
+  document.addEventListener('input',e=>{const t=e.target;if(!t.matches||!t.matches('.fbf textarea'))return;const before=t.value.slice(0,t.selectionStart),m=/(^|\s)#([\w-]*)$/.exec(before);if(!m){close();return}
+    const qq=m[2].toLowerCase();st=before.length-m[2].length-1;
+    hits=items.filter(it=>it.status!=='archived').map(it=>{const r=refOf(it).toLowerCase(),id=String(it.id),ti=String(it.title||'').toLowerCase();const sc=!qq?1:id.startsWith(qq)||r.startsWith(qq)?3:r.includes(qq)?2:ti.includes(qq)?1:0;return{it,sc}}).filter(x=>x.sc).sort((a,b)=>b.sc-a.sc||(+b.it.id||0)-(+a.it.id||0)).slice(0,8).map(x=>x.it);
+    if(!hits.length){close();return}ta=t;sel=0;draw();const r=t.getBoundingClientRect(),w=Math.min(420,innerWidth-16);box.style.width=w+'px';box.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';box.style.bottom=(innerHeight-r.top+6)+'px';box.hidden=false},true);
+  document.addEventListener('keydown',e=>{if(box.hidden||e.target!==ta)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:hits.length-1))%hits.length;draw()}else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopImmediatePropagation();pick(sel)}else if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close()}},true);
+  box.addEventListener('mousedown',e=>{const o=e.target.closest('.rao');if(o){e.preventDefault();pick(+o.dataset.i)}});
+  document.addEventListener('focusout',e=>{if(e.target===ta)setTimeout(()=>{if(document.activeElement!==ta)close()},120)});
+  document.addEventListener('click',e=>{const a=e.target.closest('a.tref');if(!a)return;e.preventDefault();e.stopPropagation();if(!$('ilead').hidden)setLead(false);bmOpen(a.dataset.ref)},true);}
 </script>
 </body>
 </html>
