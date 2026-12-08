@@ -14,7 +14,11 @@ const DAEMON = E.FROGG_DAEMON_DIR || path.join(os.homedir(), ".local/share/frogg
 const STATE_DIR = E.VFL_STATE_DIR || "@VFL_ROOT@/state";
 const BASE_JSON = path.join(STATE_DIR, "base.json");
 const RUNDOWN = E.VFL_RUNDOWN || path.join(STATE_DIR, "rundown.md");
-const CWD = E.VFL_CWD || "@VFL_CWD@";
+// Agents run in their own directory so Frogg lists them as a separate "feedback-loop" project,
+// not under the repo checkout (#171). They still create worktrees from VFL_CWD by absolute path.
+const CWD = E.VFL_AGENT_CWD || path.join(STATE_DIR, "..", "feedback-loop");
+fs.mkdirSync(CWD, { recursive: true });
+const LABELS = { source: "feedback-loop" };
 const ACCOUNT = E.VFL_ACCOUNT_ID || "@VFL_ACCOUNT_ID@";
 const CONFIG_DIR = E.VFL_CONFIG_DIR || "@VFL_CONFIG_DIR@";
 const HOST = E.VFL_HOST || "@VFL_HOST@";
@@ -45,7 +49,7 @@ export function usage(sid) {
 
 async function client() { return connectToDaemon({ host: HOST, timeout: 30000 }) }
 const cfg = (title) => ({ provider: "claude", model: MODEL, cwd: CWD, modeId: "bypassPermissions", thinkingOptionId: THINKING,
-  providerAccountId: ACCOUNT, title, ...(E.VFL_CALLER_AGENT_ID ? { callerAgentId: E.VFL_CALLER_AGENT_ID } : {}) });
+  providerAccountId: ACCOUNT, title, labels: LABELS, ...(E.VFL_CALLER_AGENT_ID ? { callerAgentId: E.VFL_CALLER_AGENT_ID } : {}) });
 
 async function waitIdle(c, agentId, timeoutMs = 15 * 60e3) {
   const end = Date.now() + timeoutMs; await sleep(3000);
@@ -65,11 +69,12 @@ async function sessionIdOf(c, agentId) {
 }
 
 async function createBase(rundown, c) {
-  const a = await c.createAgent({ ...cfg("VFL base (do not use)"), initialPrompt: rundown });
+  const a = await c.createAgent({ ...cfg("VFL base (do not use)"), labels: { ...LABELS, role: "helper" }, initialPrompt: rundown });
+  await c.archiveAgent?.(a.id).catch(() => {}); // hidden helper: forks read its transcript, not the live agent
   await waitIdle(c, a.id);
   await c.sendAgentMessage(a.id, READY); await waitIdle(c, a.id);
   const sessionId = await sessionIdOf(c, a.id);
-  const b = { agentId: a.id, sessionId, rundownHash: sha(rundown), createdAt: new Date().toISOString(), warmAt: Date.now(), keepalives: 0 };
+  const b = { agentId: a.id, sessionId, cwd: CWD, rundownHash: sha(rundown), createdAt: new Date().toISOString(), warmAt: Date.now(), keepalives: 0 };
   writeJ(BASE_JSON, b); return b;
 }
 
@@ -88,7 +93,7 @@ export async function ensureBase({ keepalive: warm = false, forceKeepalive = fal
   const c = await client();
   try {
     let b = readJ(BASE_JSON, null);
-    const stale = !b || b.rundownHash !== sha(rundown) || !fs.existsSync(transcript(b.sessionId));
+    const stale = !b || b.rundownHash !== sha(rundown) || b.cwd !== CWD || !fs.existsSync(transcript(b.sessionId));
     if (stale) { if (b?.agentId) await c.archiveAgent?.(b.agentId).catch(() => {}); b = await createBase(rundown, c) }
     else if (forceKeepalive || (warm && Date.now() - b.warmAt > KEEPALIVE_MS)) await keepalive(b, c);
     return b;
@@ -99,8 +104,9 @@ async function forkAndRegister(b, c, title, prompt) {
   // Native fork: copies the base transcript under a new session id (no model call).
   const prev = process.env.CLAUDE_CONFIG_DIR; process.env.CLAUDE_CONFIG_DIR = CONFIG_DIR;
   let fork; try { fork = await sdk.forkSession(b.sessionId, { dir: CWD }) } finally { if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev }
-  const { cwd, provider, ...overrides } = cfg(title);
+  const { cwd, provider, labels, ...overrides } = cfg(title);
   const agent = await c.resumeAgent({ provider: "claude", sessionId: fork.sessionId, nativeHandle: fork.sessionId }, { cwd, ...overrides });
+  await c.updateAgent?.(agent.id, { labels: title === "VFL keepalive" ? { ...labels, role: "helper" } : labels }).catch(() => {});
   await c.sendAgentMessage(agent.id, prompt.replaceAll("{{AGENT_ID}}", agent.id));
   return { agentId: agent.id, sessionId: fork.sessionId };
 }
@@ -117,6 +123,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     if (cmd === "base") console.log(JSON.stringify(await ensureBase({ keepalive: a[0] === "--keepalive", forceKeepalive: a[0] === "--force-keepalive" })));
     else if (cmd === "fork") { const r = await forkWorker(a[0], fs.readFileSync(a[1], "utf8")); console.log(r.agentId, r.sessionId) }
+    else if (cmd === "archive") { const c = await client(); try { for (const id of a) await c.archiveAgent(id).catch(e => console.error(id, e.message)) } finally { await c.close?.() } }
     else if (cmd === "usage") console.log(JSON.stringify(usage(a[0])));
     else { console.error("usage: fork.mjs base [--keepalive] | fork <title> <promptFile> | usage <sessionId>"); process.exit(2) }
     process.exit(0);
