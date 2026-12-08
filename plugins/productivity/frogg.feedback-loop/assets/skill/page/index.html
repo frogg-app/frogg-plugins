@@ -872,8 +872,8 @@ function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if
     el.prepend(bar)}
   bar.querySelector('.bmpos').textContent=`${k+1} of ${o.length} · ${ci>=0?BCOLS[ci][0]:''}`;
   const sel=bar.querySelector('.bmst');if(document.activeElement!==sel)sel.selectedIndex=Math.max(0,ci)}
-function bmClose(){const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
-  const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:false})}
+function bmClose(quiet){const id=modalId;modalId=null;$('bmBack').hidden=true;document.body.classList.remove('bm-open');document.querySelectorAll('.item .bmbar').forEach(x=>x.remove());renderList();
+  const t=id&&document.querySelector(`.tk[data-tk="${CSS.escape(id)}"]`);(t||bmRet)?.focus?.({preventScroll:!!quiet})}
 function bmStep(d){const o=bOrder();if(!o.length)return;const k=o.indexOf(modalId);bmOpen(o[(k<0?0:k+d+o.length)%o.length])}
 const _rl=renderList;renderList=function(){_rl();for(const it of items){const el=document.getElementById('i'+it.id);if(el)el.classList.toggle('fl-working',!!activeAgent(it.id))}renderBoard();if(modalId){const el=$('i'+modalId);if(el)bmDecorate(el)}};
 document.querySelector('.vtabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b&&b.dataset.v!==view)setView(b.dataset.v)});
@@ -903,7 +903,11 @@ async function moveItem(id,to,order){const it=items.find(x=>x.id===id);if(!it)re
   rawI='';rawF='';poll(true)}
 function toastErr(t){let d=$('flToast');if(!d){d=document.createElement('div');d.id='flToast';d.setAttribute('role','alert');document.body.append(d)}d.textContent=t;d.hidden=false;clearTimeout(d._t);d._t=setTimeout(()=>d.hidden=true,5000)}
 $('list').addEventListener('change',e=>{const s=e.target.closest('.item.modal .bmst');if(s&&s.value)moveItem(s.closest('.item').dataset.id,s.value)});
-$('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]');if(a){e.stopPropagation();a.setAttribute('aria-disabled','true');moveItem(a.dataset.approve,'done')}},true);
+// Approve (#166): close the ticket's detail and keep the page and board where they were
+$('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]');if(!a)return;e.stopPropagation();a.setAttribute('aria-disabled','true');
+  const id=a.dataset.approve,y=window.scrollY,bs=[...document.querySelectorAll('.bcol')].map(c=>c.scrollTop),keep=()=>{window.scrollTo(0,y);document.querySelectorAll('.bcol').forEach((c,i)=>{if(bs[i]!=null)c.scrollTop=bs[i]})};
+  manual[id]=false;save('open',manual);if(modalId===id)bmClose(true);else renderList();keep();
+  moveItem(id,'done').then(keep);requestAnimationFrame(keep);setTimeout(keep,400);setTimeout(keep,1200)},true);
 
 // Drag and drop: mouse drags after 6px, touch after a 280ms hold. Drops anywhere in a column, at the insertion line.
 let drag=null,noClick=0;
