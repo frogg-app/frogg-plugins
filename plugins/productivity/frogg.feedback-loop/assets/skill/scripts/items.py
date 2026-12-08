@@ -4,6 +4,7 @@
   items.py render <id> <before|-> <after|-> <caption> [beforeCaption] [afterCaption]
   items.py set <id> <field> <value>        (field: title|area|notes|statusNote)
   items.py clear-renders <id>
+  items.py upsert <id> '<json>'           (merge title|area|notes|body|attachments|source|github|status; creates the item)
   items.py agent <id> <start|review|end>   (feedback.py calls this: start -> iterating (remembers prevStatus), review -> in-review, end -> prevStatus)
   items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
 Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board column mapping.
@@ -45,6 +46,14 @@ with open(F + '.lock', 'a') as lk:
     elif cmd == 'set':
         if len(a) < 4 or a[2] not in ('title', 'area', 'notes', 'statusNote'): die(__doc__)
         it[a[2]] = a[3]
+    elif cmd == 'upsert':
+        if len(a) < 3: die(__doc__)
+        try: j = json.loads(a[2])
+        except ValueError: die('upsert needs a JSON object')
+        for k in ('title', 'area', 'notes', 'body', 'attachments', 'source', 'github', 'status'):
+            if k in j: it[k] = j[k]
+        if it.get('status') not in ST: it['status'] = 'open'
+        it.setdefault('addedAt', now)
     elif cmd == 'agent':
         if len(a) < 3 or a[2] not in ('start', 'review', 'end'): die(__doc__)
         s = it.get('status')

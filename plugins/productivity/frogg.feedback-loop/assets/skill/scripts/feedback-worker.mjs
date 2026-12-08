@@ -52,6 +52,7 @@ Page API (run these; everything else is read-only for you):
 - python3 ${TOOLS}/lead.py say "<markdown>"        answer the reviewer in the Chat panel (do this for every request)
 - python3 ${TOOLS}/lead.py post <item> "<md>"      note into an item's thread
 - python3 ${TOOLS}/lead.py delegate <item> "<req>" start a per-item agent (new thread; the worker forks it). Use it for fixes and re-renders; don't do item code changes yourself
+- python3 ${TOOLS}/lead.py issue "<title>" "<markdown body>" [--labels a,b] [--area X] [--att last|all|none]   log a GitHub issue from the chat (always use this, never gh issue create): it creates the page item and carries the chat's screenshots onto it
 - python3 ${TOOLS}/lead.py status <item> <status> [note]
 - python3 ${TOOLS}/lead.py propose "<title>" "<details: exact steps/commands, branches, items>" [item ...]  then STOP and wait
 - python3 ${TOOLS}/lead.py action <id>             confirmed | cancelled | proposed

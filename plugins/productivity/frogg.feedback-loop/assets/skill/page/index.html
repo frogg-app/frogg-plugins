@@ -366,6 +366,22 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 
 .item:not(.modal),.tk:not(.tk-ghost){position:relative}
 .tk.tk-ghost{position:fixed}
+.pill[hidden]{display:none}
+/* item descriptions render as Markdown */
+.notes.md{white-space:normal;color:var(--muted)}
+.md p{margin:0 0 8px}.md p:last-child{margin-bottom:0}.md ul,.md ol{margin:4px 0 8px;padding-left:20px}.md li{margin:2px 0}
+.md li.task{list-style:none;margin-left:-18px}.md li.task input{margin:0 6px 0 0;vertical-align:-2px;accent-color:var(--fl-cyan)}
+.md .mdh{color:var(--text);font-weight:650;margin:12px 0 4px;line-height:1.3}.md h3.mdh{font-size:15.5px}.md h4.mdh{font-size:14.5px}.md h5.mdh,.md h6.mdh{font-size:13.5px}
+.md .mdh:first-child{margin-top:0}
+.md code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--wash3);padding:1px 5px;border-radius:5px;color:var(--text)}
+.md pre{background:var(--fl-bg2);border:1px solid var(--line);padding:8px 10px;border-radius:8px;overflow-x:auto}.md pre code{background:none;padding:0}
+.md a{color:var(--fl-cyan-bright)}.md b{color:var(--text)}
+.attstrip{margin-top:14px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--fl-bg2)}
+.attstrip .al{display:block;font-size:12px;font-weight:650;color:var(--text);margin-bottom:6px}.attstrip .al span{font-weight:400;color:var(--faint)}
+.attstrip .atts-in{margin-top:0}.attstrip .attimg img{max-height:110px}
+.tk .ex{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.tk .ex *{margin:0!important;padding:0!important;font-size:inherit!important;display:inline}.tk .ex li::after,.tk .ex p::after,.tk .ex .mdh::after{content:" · "}
+.tk .tatt{font-size:11.5px;color:var(--faint)}
 }
 </style>
 </head>
@@ -446,7 +462,7 @@ function headHTML(it){
 }
 function contentHTML(it){
   const rs=it.renders;
-  return (it.statusNote?`<div class="statusnote">${esc(it.statusNote)}</div>`:'')+(it.notes?`<p class="notes">${esc(it.notes)}</p>`:'')+
+  return (it.statusNote?`<div class="statusnote">${esc(it.statusNote)}</div>`:'')+(it.body||it.notes?`<div class="notes md">${md(it.body||it.notes)}</div>`:'')+(it.attachments&&it.attachments.length?`<div class="attstrip"><span class="al">Attachments <span>from the page chat</span></span>${attHTML(it)}</div>`:'')+
     (rs.length?`<div class="renders">${rs.map((r,ri)=>`<div class="render"><div class="caprow">${r.caption?`<p class="cap">${esc(r.caption)}</p>`:'<span></span>'}${r.before||r.after?`<button class="fl-btn fl-ghost fl-sm cmp" data-id="${esc(it.id)}" data-r="${ri}">Compare</button>`:''}</div><div class="pair">${shot(it,r,ri,'b')}${shot(it,r,ri,'a')}</div></div>`).join('')}</div>`
       :`<p class="empty">${it.status==='no-ui'?'No UI change to render.':it.status==='done'?'No renders attached.':'No renders yet.'}</p>`);
 }
@@ -464,8 +480,8 @@ function md(src){
     if(/^\u0000\d+\u0000$/.test(para.trim())){out.push(para.trim());continue}
     let run=[],kind=null;const flush=()=>{if(!run.length)return;
       if(kind==='p')out.push('<p>'+run.map(inline).join('<br>')+'</p>');
-      else out.push(`<${kind}>`+run.map(l=>'<li>'+inline(l.replace(LI,''))+'</li>').join('')+`</${kind}>`);run=[]};
-    for(const l of para.split('\n')){if(!l.trim())continue;const k=LI.test(l)?(/^\s*\d/.test(l)?'ol':'ul'):'p';if(k!==kind){flush();kind=k}run.push(l)}
+      else out.push(`<${kind}>`+run.map(l=>{const x=l.replace(LI,''),t=/^\[( |x|X)\]\s+/.exec(x);return t?`<li class="task"><input type="checkbox" disabled ${t[1]===' '?'':'checked'} aria-label="${t[1]===' '?'Open':'Done'} task"> ${inline(x.slice(t[0].length))}</li>`:'<li>'+inline(x)+'</li>'}).join('')+`</${kind}>`);run=[]};
+    for(const l of para.split('\n')){if(!l.trim())continue;const hm=/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(l);if(hm){flush();kind=null;const n=Math.min(6,hm[1].length+2);out.push(`<h${n} class="mdh">${inline(hm[2])}</h${n}>`);continue}const k=LI.test(l)?(/^\s*\d/.test(l)?'ol':'ul'):'p';if(k!==kind){flush();kind=k}run.push(l)}
     flush();
   }
   return out.join('').replace(/\u0000(\d+)\u0000/g,(_,i)=>blocks[i]);
@@ -782,10 +798,10 @@ function renderBoard(){
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
   if(view!=='board'||drag&&drag.on)return;
-  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id)])),modalId]);
+  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id)])),modalId]);
   if(s===bsig)return;bsig=s;
   $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${TO[ci]?'':'<span class="bnote" title="Agents move tickets here">agents</span>'}<span class="sp"></span><span>${n==='Done'?`<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
-    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span><span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
+    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span>${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 function setView(v){view=v;save('view',v);history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;

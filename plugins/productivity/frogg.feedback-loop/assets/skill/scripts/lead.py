@@ -8,6 +8,9 @@
   lead.py status <item> <status> [note]  set an item status (done only via `close` with a confirmed action)
   lead.py propose "<title>" "<details>" [item ...]   action card with Confirm/Cancel; prints the action id
   lead.py action <actionId>              prints the action's state: proposed | confirmed | cancelled
+  lead.py issue "<title>" "<markdown body>" [--labels a,b] [--area X] [--att last|all|none]
+                                         open a GitHub issue from the chat and its page item; the chat's screenshots go
+                                         on the item (default: the latest reviewer message with attachments)
   lead.py close <actionId> <item ...>    mark items done, only if that action is confirmed and lists them
 """
 import json, os, subprocess, sys
@@ -75,4 +78,30 @@ elif cmd == 'close':
         if act['items'] and str(i) not in act['items']: die(f'#{i} is not part of action {a[0]}')
         r = subprocess.run(['python3', os.path.join(T, 'items.py'), 'status', str(i), 'done', f'closed by Chat (action {a[0]})'],
                            env={**ENV, 'FB_ACTOR': 'reviewer'}, capture_output=True, text=True); print(r.stdout.strip() or r.stderr.strip())
+elif cmd == 'issue':
+    def opt(k, d=None):
+        if k in a: i = a.index(k); v = a[i+1] if i + 1 < len(a) else ''; del a[i:i+2]; return v
+        return d
+    labels, ar, mode = opt('--labels', ''), opt('--area', ''), opt('--att', 'last')
+    if len(a) < 2: die(__doc__)
+    title, bodymd = a[0], a[1]
+    msgs = [m for f in load('feedback.json') if str(f['itemId']) == 'lead' for m in f.get('messages', []) if m.get('role') == 'reviewer' and m.get('attachments')]
+    atts = [] if mode == 'none' else [x for m in msgs for x in m['attachments']] if mode == 'all' else (msgs[-1]['attachments'] if msgs else [])
+    repo = os.environ.get('VFL_GH_REPO') or '@VFL_GH_REPO@'
+    if os.environ.get('VFL_GH_DRYRUN') == '1': num, url = os.environ.get('VFL_GH_DRYRUN_NUM', '9999'), f'https://github.com/{repo}/issues/dry-run'
+    else:
+        r = subprocess.run(['gh', 'issue', 'create', '--repo', repo, '--title', title, '--body-file', '-', *(['--label', labels] if labels else [])], input=bodymd, capture_output=True, text=True)
+        if r.returncode: die(r.stderr.strip())
+        url = r.stdout.strip().splitlines()[-1]; num = url.rstrip('/').rsplit('/', 1)[-1]
+    if atts:
+        bodymd = bodymd.rstrip() + f'\n\nScreenshots: see the review page item #{num} ({len(atts)} attached in the page chat).'
+        if os.environ.get('VFL_GH_DRYRUN') != '1':
+            subprocess.run(['gh', 'issue', 'edit', num, '--repo', repo, '--body-file', '-'], input=bodymd, capture_output=True, text=True)
+    from_lines = bodymd
+    up = {'title': title, 'area': ar or 'GitHub', 'body': from_lines, 'notes': from_lines[:600], 'source': 'chat', 'status': 'open',
+          'github': {'number': int(num) if str(num).isdigit() else num, 'url': url, 'state': 'open', 'labels': [l for l in labels.split(',') if l]}}
+    if atts: up['attachments'] = atts
+    r = subprocess.run(['python3', os.path.join(T, 'items.py'), 'upsert', str(num), json.dumps(up)], env=ENV, capture_output=True, text=True)
+    if r.returncode: die(r.stderr.strip())
+    print(f'#{num} {url} ({len(atts)} attachment(s) on the page item)')
 else: die(__doc__)

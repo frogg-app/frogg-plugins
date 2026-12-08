@@ -17,6 +17,11 @@ def summary(body, n=600):
     b = re.sub(r'[ \t]+', ' ', b); b = re.sub(r'\n{3,}', '\n\n', b).strip()
     return b if len(b) <= n else b[:n].rsplit(' ', 1)[0] + '…'
 
+def body(b, n=8000):
+    """Issue body kept as Markdown (the page renders it); HTML comments dropped."""
+    b = re.sub(r'<!--.*?-->', '', b or '', flags=re.S).strip()
+    return b if len(b) <= n else b[:n].rsplit('\n', 1)[0] + '\n\n…'
+
 def area(labels):
     for l in labels:
         if l.startswith('area:'): return l[5:].capitalize()
@@ -46,12 +51,12 @@ with open(F + '.lock', 'a') as lk:
         gh = {'number': num, 'url': i['url'], 'state': i['state'].lower(), 'labels': labels, 'updatedAt': i.get('updatedAt')}
         it = have.get(str(num))
         if it:
-            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True))
-            it['title'] = i['title']; it['github'] = gh
-            if (it['title'], json.dumps(gh, sort_keys=True)) != old: updated.append(num)
+            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'))
+            it['title'] = i['title']; it['github'] = gh; it['body'] = body(i.get('body'))
+            if (it['title'], json.dumps(gh, sort_keys=True), it['body']) != old: updated.append(num)
         elif i['state'].lower() == 'open':
             items.append({'id': str(num), 'title': i['title'], 'area': area(labels), 'status': 'open', 'statusNote': '',
-                          'updatedAt': now, 'renders': [], 'notes': summary(i.get('body')), 'source': 'github',
+                          'updatedAt': now, 'renders': [], 'notes': summary(i.get('body')), 'body': body(i.get('body')), 'source': 'github',
                           'addedAt': now, 'github': gh})
             added.append(num)
     if added or updated:
