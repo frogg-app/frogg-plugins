@@ -59,6 +59,7 @@ try {
     if (!(await p.locator("#list .item:not([hidden]) .shot[data-id], #list .item:not([hidden]) .cmp[data-id]").count())) { await p.check("#incDone").catch(() => {}); await p.waitForTimeout(300) }
     await p.click("#expand").catch(() => {});
     const fig = p.locator("#list .item:not([hidden]) .shot[data-id], #list .item:not([hidden]) .cmp[data-id]").first();
+    if (await fig.count() && !(await fig.isVisible())) { await fig.evaluate(e => e.closest(".item").querySelector(".head").click()); await p.waitForTimeout(300) } // a collapsed item
     if (await fig.count()) { await fig.click(); await p.waitForSelector("#lb.on", { timeout: 5000 }); step("lightbox ok"); await p.keyboard.press("Escape") }
     else step("lightbox skipped (no renders)");
     // chat panel: open and send (scratch only: no worker runs)
