@@ -889,8 +889,8 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-arch
   const all=e.target.closest('[data-archall]');if(all){e.stopPropagation();const n=items.filter(x=>x.status==='done'||x.status==='no-ui').length;if(await confirmBox(`Archive all ${n} done tickets? They leave the board and stay searchable under Archive.`,'Archive all'))archCall('api/archive-done','archive done tickets')}},true);
 function setView(v){if(v!=='archive')archClose();view=v;if(v!=='archive')save('view',v);else loadArch();history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
-function bmOpen(id){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
-  const el=$('i'+id);if(!el)return;bmDecorate(el);el.querySelector('.bmbar .bmx').focus({preventScroll:true});pinBottom(el)}
+function bmOpen(id,focusChat){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
+  const el=$('i'+id);if(!el)return;bmDecorate(el);const ta=focusChat&&!matchMedia('(pointer:coarse)').matches&&el.querySelector('.fbf textarea');(ta||el.querySelector('.bmbar .bmx')).focus({preventScroll:true});pinBottom(el)}
 function bmDecorate(el){document.querySelectorAll('.item .bmbar').forEach(x=>{if(x.parentNode!==el)x.remove()});
   const o=bOrder(),k=o.indexOf(el.dataset.id),it=items.find(x=>x.id===el.dataset.id),ci=it?colOfIt(it):-1;
   let bar=el.querySelector(':scope > .bmbar');
@@ -939,7 +939,7 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]'
 // Drag and drop: mouse drags after 6px, touch after a 280ms hold. Drops anywhere in a column, at the insertion line.
 let drag=null,noClick=0;
 $('board').addEventListener('click',e=>{const d=e.target.closest('.dc');if(d){save('doneCollapsed',!load('doneCollapsed',false));bsig='';renderBoard();return}
-  if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk)});
+  if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk,e.detail>0)});
 $('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.button>0)return;
   drag={t,id:t.dataset.tk,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,touch:e.pointerType==='touch'};
   if(drag.touch)drag.hold=setTimeout(()=>{if(drag&&!drag.on)startDrag(drag.x,drag.y)},280)});
