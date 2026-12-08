@@ -81,8 +81,8 @@ Measured on Opus with a 16 KB rundown, first turn of each:
 - Item headers have a GitHub link and a one-click Mark done (`POST /api/items/:id/done`). "All" hides done items unless "Include done" is ticked.
 - Agents reference the issue as `(#N)` in commits and comment on the issue once merged; they never close or relabel it unless the reviewer asks.
 
-## Lead chat
+## Chat panel (internally "lead")
 
-- A floating Lead button opens a drawer (full screen on mobile) with one page-level orchestrator. It is a feedback thread with `itemId: "lead"`, forked from the same warm base, and its first prompt adds the page API and guardrails (`LEAD_RULES` in `feedback-worker.mjs`).
+- A floating Chat button opens a drawer (full screen on mobile) with one page-level orchestrator. It is a feedback thread with `itemId: "lead"`, forked from the same warm base, and its first prompt adds the page API and guardrails (`LEAD_RULES` in `feedback-worker.mjs`).
 - It works through `tools/lead.py`: `summary`, `thread`, `say`, `post`, `delegate` (opens a thread on an item so the worker forks a per-item agent), `status`, `propose`, `action`, `close`.
 - Guardrails: never touch stable, never merge one line into the other (approved per-item branches go into their own line; main gets ports change by change), never release. Merges, pushes, issue closes and bulk status changes are proposed as action cards; they run only after the reviewer clicks Confirm (`POST /api/lead/action/:id/confirm|cancel`, recorded by `feedback.py decide` as reviewer-only and forwarded to the Lead). `lead.py close` refuses unless the action is confirmed and lists the items.

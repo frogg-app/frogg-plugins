@@ -76,8 +76,8 @@ main{display:grid;place-items:center;padding:24px}.card{width:min(380px,100%)}
 .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);font-weight:650}
 h1{font-size:26px;font-weight:750;margin:6px 0 4px;letter-spacing:-.01em}p.sub{color:var(--muted);margin:0 0 22px}
 label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin:14px 0 6px}
-input{width:100%;padding:12px 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:16px;outline:none}input:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(37,181,200,.18)}
-button{width:100%;margin-top:22px;padding:13px 16px;border:0;border-radius:10px;background:var(--grad);color:#fff;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 26px -12px rgba(37,181,200,.7)}button:hover{filter:brightness(1.07)}button:focus-visible{outline:2px solid #7fd9e6;outline-offset:2px}
+input{width:100%;font-size:16px}
+button{width:100%;margin-top:22px}
 .err{margin:0 0 6px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fl-st-failed) 12%,transparent);border:1px solid color-mix(in srgb,var(--fl-st-failed) 30%,transparent);color:#ffb4a8;font-size:14px}
 .foot{margin-top:18px;font-size:12px;color:var(--faint);text-align:center}
 @media (max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.side{padding:28px 24px;min-height:150px}.side h2{font-size:24px}.side p{display:none}.side .wm{width:52%;top:8px;right:-30px}main{align-items:start;padding:28px 20px}}
@@ -85,9 +85,9 @@ button{width:100%;margin-top:22px;padding:13px 16px;border:0;border-radius:10px;
 <main><div class="card"><div class="mark"><img src="${LOGO}" alt="Frogg"></div><div class="eyebrow">Frogg Feedback Loop</div>
 <h1>Sign in to ${esc(appName())}</h1><p class="sub">Review renders and talk to the agents.</p>
 ${err ? `<div class="err" role="alert">${esc(err)}</div>` : ""}
-<form method="post" action="/auth/login"><label for="u">Username</label><input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(name)}" ${name ? "" : "autofocus"}>
-<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required ${name ? "autofocus" : ""}>
-<button type="submit">Sign in</button></form><div class="foot">Protected review page</div></div></main></body></html>`;
+<form method="post" action="/auth/login"><label for="u">Username</label><input class="fl-input" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required value="${esc(name)}" ${name ? "" : "autofocus"}>
+<label for="p">Password</label><input class="fl-input" id="p" name="password" type="password" autocomplete="current-password" required ${name ? "autofocus" : ""}>
+<button class="fl-btn fl-primary fl-lg" type="submit">Sign in</button></form><div class="foot">Protected review page</div></div></main></body></html>`;
 
   // Handles /auth/* and /api/me. Returns true when it answered.
   function handle(req, res, u) {

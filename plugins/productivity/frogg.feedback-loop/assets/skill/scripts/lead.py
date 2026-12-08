@@ -2,8 +2,8 @@
 """Tools for the page-level Lead agent. All writes go through feedback.py / items.py (atomic, flocked).
   lead.py summary [area|status]          compact page overview: items, statuses, areas, threads, recent commits
   lead.py thread <item>                  full conversation(s) of one item
-  lead.py say "<markdown>"               reply in the Lead chat
-  lead.py post <item> "<markdown>"       post into an item's latest thread as Lead (does not start an agent)
+  lead.py say "<markdown>"               reply in the Chat panel
+  lead.py post <item> "<markdown>"       post into an item's latest thread as Chat (does not start an agent)
   lead.py delegate <item> "<request>"    open a new thread on <item>; the worker forks a per-item agent for it
   lead.py status <item> <status> [note]  set an item status (done only via `close` with a confirmed action)
   lead.py propose "<title>" "<details>" [item ...]   action card with Confirm/Cancel; prints the action id
@@ -15,7 +15,7 @@ T = os.path.dirname(os.path.abspath(__file__))
 SITE = os.environ.get('VFL_SITE') or os.path.join(os.path.dirname(T), 'site')
 ENV = {**os.environ, 'FEEDBACK_JSON': os.path.join(SITE, 'feedback.json'), 'ITEMS_JSON': os.path.join(SITE, 'items.json')}
 ENV.pop('FB_ACTOR', None)
-AUTHOR = os.environ.get('FB_AUTHOR') or 'Lead'
+AUTHOR = os.environ.get('FB_AUTHOR') or 'Chat'
 def die(m): print(m, file=sys.stderr); sys.exit(2)
 def load(n):
     with open(os.path.join(SITE, n)) as f: d = json.load(f)
@@ -56,7 +56,7 @@ elif cmd == 'post':
 elif cmd == 'delegate':
     if len(a) < 2: die(__doc__)
     if not any(str(i['id']) == str(a[0]) for i in load('items.json')): die(f'unknown item {a[0]}')
-    print(fbpy('add', stdin=json.dumps({'itemId': a[0], 'text': a[1], 'author': 'Lead'})))
+    print(fbpy('add', stdin=json.dumps({'itemId': a[0], 'text': a[1], 'author': 'Chat'})))
 elif cmd == 'status':
     if len(a) < 2: die(__doc__)
     if a[1] == 'done': die('use: lead.py close <confirmed actionId> <item...>')
@@ -73,6 +73,6 @@ elif cmd == 'close':
     if act['state'] != 'confirmed': die(f"action {a[0]} is {act['state']}, not confirmed")
     for i in a[1:]:
         if act['items'] and str(i) not in act['items']: die(f'#{i} is not part of action {a[0]}')
-        r = subprocess.run(['python3', os.path.join(T, 'items.py'), 'status', str(i), 'done', f'closed by Lead (action {a[0]})'],
+        r = subprocess.run(['python3', os.path.join(T, 'items.py'), 'status', str(i), 'done', f'closed by Chat (action {a[0]})'],
                            env={**ENV, 'FB_ACTOR': 'reviewer'}, capture_output=True, text=True); print(r.stdout.strip() or r.stderr.strip())
 else: die(__doc__)

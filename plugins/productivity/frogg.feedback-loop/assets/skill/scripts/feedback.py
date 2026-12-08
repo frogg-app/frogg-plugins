@@ -101,7 +101,7 @@ with open(F + '.lock', 'a') as lk:
         act = {'id': aid, 'title': str(spec.get('title', ''))[:200], 'details': str(spec.get('details', ''))[:4000],
                'items': [str(i) for i in (spec.get('items') or [])][:100], 'state': 'proposed', 'proposedAt': t}
         if not act['title']: die('action needs a title')
-        out.setdefault('messages', []).append({'role': 'agent', 'author': a[1][:60] or 'Lead', 'text': '', 'at': t, 'action': act})
+        out.setdefault('messages', []).append({'role': 'agent', 'author': a[1][:60] or 'Chat', 'text': '', 'at': t, 'action': act})
         out = {'entry': out['id'], 'action': act}
     elif cmd == 'decide':
         if not REVIEWER: die('decide is reviewer-only')
