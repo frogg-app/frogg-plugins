@@ -59,7 +59,7 @@ export function startActivity({ root, onChange, log = () => {} }) {
         for (const [itemId, a] of Object.entries(active)) {
           let r; try { r = await c.fetchAgentTimeline(a.agentId, { limit: FETCH }) } catch (e) { log("activity fetch", a.agentId, e.message); client = null; continue }
           const prev = state[itemId] && state[itemId].agentId === a.agentId ? state[itemId] : { agentId: a.agentId, fid: a.fid, steps: 0, lastSeq: 0, lines: [], files: [], startedAt: null };
-          if (!prev.turns) { prev.turns = {}; prev.turn = 0 }
+          if (!prev.turns) Object.assign(prev, { turns: {}, turn: 0, lastSeq: 0, lines: [], steps: 0 }) // pre-turn state: rebuild from the timeline
           const turnOf = n => prev.turns[n] || (prev.turns[n] = { startedAt: null, steps: 0, edits: [], cmds: 0, tests: false, reads: 0 });
           let added = 0;
           for (const e of r.entries || []) {

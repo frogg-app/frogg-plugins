@@ -606,7 +606,7 @@ function actTurns(itemId){const a=act[itemId];if(!a||!a.lines||!a.lines.length)r
   return Object.keys(a.turns).map(Number).sort((x,y)=>x-y).map(n=>{const T=a.turns[n],ls=a.lines.filter(l=>(l.turn||0)===n),cur=n===a.turn;
     return{key:itemId+':'+n,lines:ls,T,start:T.startedAt,end:cur&&a.live?null:(T.endedAt||(ls.at(-1)||{}).at),live:cur&&a.live}}).filter(t=>t.T.steps||t.lines.length)}
 function actHTML(t){const open=actOpen.has(t.key),end=t.end||new Date().toISOString(),steps=t.lines.filter(l=>l.kind==='tool');
-  const head=`${t.live?'<span class="adot"></span>':''}<span class="asum">${esc(turnSum(t.T))}${t.start?' · '+dur(t.start,end):''}</span>`;
+  const head=`${t.live?'<span class="adot"></span>':''}<span class="asum">${esc(turnSum(t.T))}${t.start&&!t.legacy?' · '+dur(t.start,end):''}</span>`;
   const body=open?`<ol class="atl">${steps.map(l=>`<li class="k-tool ${l.status==='failed'?'bad':''}"><span class="ai">›</span><span class="at2">${esc(l.text)}</span><span class="tm">${agoSpan(l.at)}</span></li>`).join('')||'<li class="k-say"><span class="at2">No tool steps</span></li>'}</ol>`:'';
   return`<div class="actblk ${open?'open':''} ${t.live?'alive':''}" data-act="${esc(t.key)}"><button type="button" class="ahead" aria-expanded="${open}"><span class="tri">▸</span>${head}</button>${body}</div>`}
 function applyFeedback(d,t){
