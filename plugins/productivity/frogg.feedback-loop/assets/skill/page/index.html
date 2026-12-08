@@ -75,7 +75,7 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 .body{display:none;padding:2px 16px 18px;border-top:1px solid var(--line)}
 .item.open .body{display:block}
 .notes{color:var(--muted);margin:14px 0 0;max-width:72ch;white-space:pre-wrap}
-.statusnote{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--c) 9%,transparent);color:var(--text);font-size:14px;border-left:3px solid var(--c)}
+.statusnote{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:5px 6px 5px 10px;border-radius:8px;background:color-mix(in srgb,var(--c) 8%,transparent);border:1px solid color-mix(in srgb,var(--c) 28%,transparent);color:var(--text);font-size:12.5px;line-height:1.4}.statusnote b{color:var(--c);font-weight:600;flex:none}.statusnote span{flex:1;min-width:0;overflow-wrap:anywhere}.statusnote button{flex:none;background:none;border:0;color:var(--faint);cursor:pointer;font-size:14px;line-height:1;padding:2px 6px;border-radius:6px}.statusnote button:hover{color:var(--text);background:color-mix(in srgb,var(--c) 14%,transparent)}
 .empty{color:var(--faint);font-size:14px;margin:14px 0 0}
 .render{margin-top:18px}
 .cap{font-size:13.5px;color:var(--text);margin:0 0 8px}
@@ -488,9 +488,16 @@ function headHTML(it){
   const tools=`<span class="htools">${gu?`<span class="fl-btn fl-ghost fl-sm hlink gh" data-href="${esc(gu)}" role="link" tabindex="0" title="Open issue #${esc(it.id)} on GitHub">GitHub ↗</span>`:''}${it.status==='done'||it.status==='no-ui'?`<span class="fl-btn fl-ghost fl-sm" data-archive="${esc(it.id)}" role="button" tabindex="0" title="Move to the archive">Archive</span>`:inReview(it)?`<span class="fl-btn fl-success fl-sm" data-approve="${esc(it.id)}" role="button" tabindex="0" title="Approve: moves it to Done">✓ Approve</span>`:`<span class="fl-btn fl-ghost fl-sm mdone" data-done="${esc(it.id)}" role="button" tabindex="0" title="Mark done">Mark done</span>`}</span>`;
   return`<span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span>${tools}<span class="meta">${wkSpan(it.id)}<span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${it.github&&it.github.state==='closed'?'<span class="pill s-closed">Closed</span>':''}${it.source==='github'?'<span class="newgh">new from GitHub</span>':''}${(()=>{const a=activeAgent(it.id),u=aUrl(a);return a?`<span class="hlink" ${u?`data-href="${esc(u)}" role="link" tabindex="0"`:''} title="Open in Frogg">agent ${esc(a.slice(0,8))} ↗</span>`:''})()}${ptag(it)}${it.area?`<span>${esc(it.area)}</span>`:''}${rs.length?`<span>${rs.length} view${rs.length>1?'s':''}</span>`:''}${all?`<span class="${n?'fbcount':''}">${n?n+' open feedback':all+' feedback'}</span>`:''}${agoSpan(it.updatedAt,'updated ')}</span><svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg>`;
 }
+// #175: routine status notes (moves, approvals, agent start/stop) are already chat chips; only failed/blocked/cancelled get a slim dismissible callout.
+const noteDis=()=>load('noteDis',{});
+function noteAttn(it){const n=it.statusNote||'';return it.status==='failed'||it.status==='blocked'?it.status:/\bcancel+ed\b/i.test(n)?'cancelled':''}
+function noteHTML(it){const k=it.statusNote&&noteAttn(it);if(!k||noteDis()[it.id]===it.statusNote)return'';
+  const c=k==='blocked'?'s-blocked':'s-failed',L={failed:'Failed',blocked:'Blocked',cancelled:'Cancelled'}[k];
+  return`<div class="statusnote ${c}" role="status"><b>${L}</b><span>${esc(it.statusNote)}</span><button type="button" data-notedis="${esc(it.id)}" title="Dismiss" aria-label="Dismiss">×</button></div>`}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-notedis]');if(!b)return;e.stopPropagation();const id=b.dataset.notedis,it=(typeof items!=='undefined'?items:[]).find(x=>String(x.id)===id),d=noteDis();d[id]=it?it.statusNote:true;save('noteDis',d);b.closest('.statusnote').remove()},true);
 function contentHTML(it){
   const rs=it.renders;
-  return (it.statusNote?`<div class="statusnote">${esc(it.statusNote)}</div>`:'')+(it.body||it.notes?`<div class="notes md">${md(it.body||it.notes)}</div>`:'')+(it.attachments&&it.attachments.length?`<div class="attstrip"><span class="al">Attachments <span>from the page chat</span></span>${attHTML(it)}</div>`:'')+
+  return noteHTML(it)+(it.body||it.notes?`<div class="notes md">${md(it.body||it.notes)}</div>`:'')+(it.attachments&&it.attachments.length?`<div class="attstrip"><span class="al">Attachments <span>from the page chat</span></span>${attHTML(it)}</div>`:'')+
     (rs.length?`<div class="renders">${rs.map((r,ri)=>`<div class="render"><div class="caprow">${r.caption?`<p class="cap">${esc(r.caption)}</p>`:'<span></span>'}${r.before||r.after?`<button class="fl-btn fl-ghost fl-sm cmp" data-id="${esc(it.id)}" data-r="${ri}">Compare</button>`:''}</div><div class="pair">${shot(it,r,ri,'b')}${shot(it,r,ri,'a')}</div></div>`).join('')}</div>`
       :`<p class="empty">${it.status==='no-ui'?'No UI change to render.':it.status==='done'?'No renders attached.':'No renders yet.'}</p>`);
 }
