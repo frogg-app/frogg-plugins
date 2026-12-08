@@ -106,6 +106,12 @@ async function tick() {
     for (const f of fb) if (f.agentId && !st.threads[f.id]) st.threads[f.id] = { agentId: f.agentId, title: f.agentName || "", promptedAt: Date.now(), adopted: true };
     for (const f of fb) {
       const th = st.threads[f.id];
+      // approved: archive the worker so it leaves the session list (#171)
+      if (th && f.state === "addressed" && !th.archivedAt && f.itemId !== "lead") {
+        const r = await run("node", [FORK, "archive", th.agentId], { timeout: 60e3, env: ENV });
+        if (r.ok) { th.archivedAt = new Date().toISOString(); saveState(st); log("archived", th.agentId, "for approved", f.id) }
+        continue;
+      }
       // a thread's agent went idle while still owning in-progress feedback
       if (th && f.state === "in-progress" && !pendingReplies(f).length && Date.now() - (th.promptedAt || 0) >= GRACE_MS) {
         const s = await agentStatus(th.agentId);
