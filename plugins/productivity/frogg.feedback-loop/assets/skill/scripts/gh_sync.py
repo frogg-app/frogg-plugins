@@ -26,8 +26,14 @@ def area(labels):
     for l in labels:
         if l.startswith('area:'): return l[5:].capitalize()
     skip = {'bug', 'enhancement', 'review', 'frogg-next', 'parity', 'ux'}
-    rest = [l for l in labels if l not in skip]
+    rest = [l for l in labels if l not in skip and not l.startswith('project:')]
     return rest[0] if rest else 'GitHub'
+
+PROJECTS = ('frogg-app', 'frogg-discord-plugin', 'feedback-loop')
+def project(labels):
+    for l in labels:
+        if l.startswith('project:') and l[8:] in PROJECTS: return l[8:]
+    return 'frogg-app'
 
 try:
     out = subprocess.run(['gh', 'issue', 'list', '--repo', REPO, '--state', 'all', '--limit', '300',
@@ -54,11 +60,11 @@ with open(F + '.lock', 'a') as lk:
         if str(num) in archived: continue  # archived tickets stay archived
         it = have.get(str(num))
         if it:
-            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'))
-            it['title'] = i['title']; it['github'] = gh; it['body'] = body(i.get('body'))
-            if (it['title'], json.dumps(gh, sort_keys=True), it['body']) != old: updated.append(num)
+            old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'), it.get('project'))
+            it['title'] = i['title']; it['github'] = gh; it['body'] = body(i.get('body')); it['project'] = project(labels)
+            if (it['title'], json.dumps(gh, sort_keys=True), it['body'], it['project']) != old: updated.append(num)
         elif i['state'].lower() == 'open':
-            items.append({'id': str(num), 'title': i['title'], 'area': area(labels), 'status': 'open', 'statusNote': '',
+            items.append({'id': str(num), 'title': i['title'], 'area': area(labels), 'project': project(labels), 'status': 'open', 'statusNote': '',
                           'updatedAt': now, 'renders': [], 'notes': summary(i.get('body')), 'body': body(i.get('body')), 'source': 'github',
                           'addedAt': now, 'github': gh})
             added.append(num)
