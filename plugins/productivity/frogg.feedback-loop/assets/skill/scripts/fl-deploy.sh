@@ -97,7 +97,7 @@ trap cleanup EXIT
 trap 'kill $WD 2>/dev/null; cleanup' EXIT
 trap 'say "terminated"; [ $PROMOTED = 1 ] && rollback "deploy timed out"; exit 4' TERM INT
 say "#$ITEM $COMMIT from $SRC (log $LOG)"
-[ "$VALIDATE_ONLY" = 1 ] || notify "Updating the page with $([ "$ITEM" = lead ] && echo "Chat" || echo "#$ITEM") $SUBJ_L…"
+[ "$VALIDATE_ONLY" = 1 ] || notify "$([ "$ITEM" = lead ] && echo "Updating the page: $SUBJ_L…" || echo "Updating the page with #$ITEM $SUBJ_L…")"
 
 # ---- 2. validate in isolation
 fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; local why="$1" r; r=$(smoke_reason); [ -n "$r" ] && why="$why: $r"
