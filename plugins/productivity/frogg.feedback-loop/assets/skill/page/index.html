@@ -1096,8 +1096,6 @@ $('board').addEventListener('touchmove',e=>{if(drag&&drag.on)e.preventDefault()}
 $('board').addEventListener('dragstart',e=>e.preventDefault());
 renderBoard();
 
-})();
-
 // #168: # autocomplete in every composer
 {const box=document.createElement('div');box.id='refAc';box.setAttribute('role','listbox');box.hidden=true;document.body.append(box);let ta=null,st=0,sel=0,hits=[];
   const close=()=>{box.hidden=true;ta=null;hits=[]};
@@ -1111,6 +1109,8 @@ renderBoard();
   box.addEventListener('mousedown',e=>{const o=e.target.closest('.rao');if(o){e.preventDefault();pick(+o.dataset.i)}});
   document.addEventListener('focusout',e=>{if(e.target===ta)setTimeout(()=>{if(document.activeElement!==ta)close()},120)});
   document.addEventListener('click',e=>{const a=e.target.closest('a.tref');if(!a)return;e.preventDefault();e.stopPropagation();if(!$('ilead').hidden)setLead(false);bmOpen(a.dataset.ref)},true);}
+
+})();
 </script>
 </body>
 </html>

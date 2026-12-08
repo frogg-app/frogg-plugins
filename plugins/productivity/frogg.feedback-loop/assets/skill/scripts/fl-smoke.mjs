@@ -63,6 +63,9 @@ try {
     const fig = p.locator(SEL).filter({ visible: true }).first();
     if (await fig.count()) { await fig.scrollIntoViewIfNeeded(); await fig.click({ timeout: 10000 }); await p.waitForSelector("#lb.on", { timeout: 5000 }); step("lightbox ok"); await p.keyboard.press("Escape") }
     else step("lightbox skipped (no renders)");
+    // #-ref links: a .tref click opens that ticket (#167 routing)
+    const rid = await p.evaluate(() => { const s = document.querySelector("#list .item[data-id]:not([hidden])"); if (!s) return null; const a = document.createElement("a"); a.className = "tref"; a.id = "smokeRef"; a.href = "#/" + s.dataset.id; a.dataset.ref = s.dataset.id; a.textContent = "#" + s.dataset.id; document.body.prepend(a); return s.dataset.id });
+    if (rid) { await p.click("#smokeRef"); await p.waitForFunction(id => document.body.classList.contains("bm-open") && location.hash === "#/" + encodeURIComponent(id), rid, { timeout: 5000 }); step("ref link ok (#" + rid + ")"); await p.keyboard.press("Escape"); await p.evaluate(() => document.getElementById("smokeRef")?.remove()); await p.waitForTimeout(300) }
     // chat panel: open and send (scratch only: no worker runs)
     await p.click("#leadFab"); await p.waitForSelector("#ilead:not([hidden])", { timeout: 5000 }); step("chat open ok");
     const ta = p.locator("#ilead textarea").first(); await ta.fill("fl-deploy smoke test message");
