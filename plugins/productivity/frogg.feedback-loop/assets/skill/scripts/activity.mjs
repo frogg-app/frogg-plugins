@@ -11,7 +11,7 @@ const one = (s, n = SNIP) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); 
 const short = p => { p = String(p || ""); const m = p.match(/(apps|packages|crates|src|site|tools|scripts)\/.*/); return m ? m[0] : p.split("/").slice(-3).join("/") };
 function summarise(it) {
   if (!it || !it.type) return null;
-  if (it.type === "user_message") return null;
+  if (it.type === "user_message") return { kind: "turn" };
   if (it.type === "assistant_message") return it.text && !/^# Environment/.test(it.text) ? { kind: "say", text: one(it.text) } : null;
   if (it.type === "reasoning" || it.type === "thinking" || it.type === "thought") return it.text ? { kind: "think", text: one(it.text) } : null;
   if (it.type !== "tool_call" || (it.metadata && it.metadata.synthetic)) return null;
@@ -59,6 +59,8 @@ export function startActivity({ root, onChange, log = () => {} }) {
         for (const [itemId, a] of Object.entries(active)) {
           let r; try { r = await c.fetchAgentTimeline(a.agentId, { limit: FETCH }) } catch (e) { log("activity fetch", a.agentId, e.message); client = null; continue }
           const prev = state[itemId] && state[itemId].agentId === a.agentId ? state[itemId] : { agentId: a.agentId, fid: a.fid, steps: 0, lastSeq: 0, lines: [], files: [], startedAt: null };
+          if (!prev.turns) { prev.turns = {}; prev.turn = 0 }
+          const turnOf = n => prev.turns[n] || (prev.turns[n] = { startedAt: null, steps: 0, edits: [], cmds: 0, tests: false, reads: 0 });
           let added = 0;
           for (const e of r.entries || []) {
             const seq = e.seqEnd ?? e.seqStart ?? 0;
@@ -69,14 +71,23 @@ export function startActivity({ root, onChange, log = () => {} }) {
             }
             prev.lastSeq = seq; if (!prev.startedAt) prev.startedAt = e.timestamp;
             const s = summarise(e.item); if (!s) continue;
-            if (s.kind === "tool") prev.steps++;
+            if (s.kind === "turn") { prev.turn++; turnOf(prev.turn).startedAt = e.timestamp; const ks = Object.keys(prev.turns).map(Number).sort((x, y) => x - y); while (ks.length > 12) delete prev.turns[ks.shift()]; added++; continue }
+            const T = turnOf(prev.turn); if (!T.startedAt) T.startedAt = e.timestamp;
+            if (prev.lines.some(l => l.seq === (e.seqStart ?? seq))) continue;
+            if (s.kind === "tool") { prev.steps++; T.steps++;
+              if (s.edit && s.file && !T.edits.includes(s.file)) T.edits.push(s.file);
+              else if (/^Read /.test(s.text)) T.reads++;
+              else if (/^\$ /.test(s.text)) { T.cmds++; if (/\b(test|tests|vitest|jest|pytest|playwright|tsc|typecheck|lint)\b|\.test\.|node \S+\.mjs/.test(s.text)) T.tests = true } }
             if (s.file && s.edit && !prev.files.includes(s.file)) { prev.files.push(s.file); if (prev.files.length > KEEP_FILES) prev.files.shift() }
-            prev.lines.push({ at: e.timestamp, seq: e.seqStart ?? seq, ...s }); added++;
+            prev.lines.push({ at: e.timestamp, seq: e.seqStart ?? seq, turn: prev.turn, ...s }); added++;
           }
           if (prev.lines.length > KEEP_LINES) prev.lines = prev.lines.slice(-KEEP_LINES);
           const cur = [...prev.lines].reverse().find(l => l.kind === "tool");
-          const wasLive = prev.live; prev.live = true; prev.fid = a.fid; prev.current = cur ? cur.text : prev.current || "";
-          if (added || !wasLive) { prev.updatedAt = new Date().toISOString(); state[itemId] = prev; changed = true }
+          // live comes from the daemon: the thread can stay in-progress after the agent's turn ends
+          let live = true; try { const g = await c.fetchAgent({ agentId: a.agentId }), ag = (g && (g.agent || g)) || {}; if (ag.status) live = ag.status === "running" || !!ag.activeTurn } catch {}
+          const T = prev.turns[prev.turn]; if (T) { if (live) delete T.endedAt; else if (!T.endedAt) { T.endedAt = (prev.lines.filter(l => l.turn === prev.turn).at(-1) || {}).at || new Date().toISOString(); added++ } }
+          const wasLive = prev.live; prev.live = live; prev.fid = a.fid; prev.current = cur ? cur.text : prev.current || "";
+          if (added || wasLive !== live) { prev.updatedAt = new Date().toISOString(); state[itemId] = prev; changed = true }
         }
       }
       if (changed) save();

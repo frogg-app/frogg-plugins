@@ -132,10 +132,11 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 .actblk{align-self:flex-start;margin:2px 0 4px 34px;max-width:calc(100% - 34px);font-size:12px;color:var(--muted)}
 .ahead{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;max-width:100%;cursor:pointer;padding:3px 10px 3px 8px;border-radius:999px;border:1px solid var(--line);background:var(--wash)}
 .ahead:hover{background:var(--wash2);color:var(--text)}
+.ahead:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 .ahead .tri{flex:none;font-size:10px;transition:transform .15s}.actblk.open .tri{transform:rotate(90deg)}
 .ahead .asum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .adot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--amber);animation:blink 1.4s ease-in-out infinite}
-.atl{list-style:none;margin:6px 0 0;padding:6px 0 0 10px;border-left:1px solid var(--line2);display:flex;flex-direction:column;gap:3px;max-height:260px;overflow-y:auto}
+.atl{list-style:none;margin:6px 0 0;padding:6px 0 0 10px;border-left:1px solid var(--line2);display:flex;flex-direction:column;gap:3px;max-height:260px;overflow-y:auto;overflow-x:hidden}
 .atl li{display:flex;gap:6px;align-items:baseline;line-height:1.35}
 .atl .ai{flex:none;width:12px;color:var(--faint);text-align:center}
 .atl .at2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
@@ -471,7 +472,7 @@ function md(src){
   const blocks=[];let t=String(src||'').replace(/```[^\n]*\n?([\s\S]*?)```/g,(_,c)=>{blocks.push('<pre><code>'+esc(c.replace(/\n$/,''))+'</code></pre>');return'\u0000'+(blocks.length-1)+'\u0000'});
   const inline=s=>{const codes=[];s=s.replace(/`([^`\n]+)`/g,(_,c)=>{codes.push('<code>'+esc(c)+'</code>');return'\u0001'+(codes.length-1)+'\u0001'});
     s=esc(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)*]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>')
       .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>');
     return s.replace(/\u0001(\d+)\u0001/g,(_,i)=>codes[i])};
   const out=[];let list=null;
@@ -522,11 +523,14 @@ function formHTML(){
 }
 function drawThread(el,fl){const th=el.querySelector('.thread'),near=th.dataset.pin==='1'||th.scrollHeight-th.scrollTop-th.clientHeight<80||!th.dataset.drawn;
   const msgs=chatOf(fl);
-  const ab=actHTML(el.dataset.id);let parts=msgs.map((m,i)=>msgHTML(m,msgs[i-1]));
-  if(ab){let k=-1;msgs.forEach((m,i)=>{if(m.role==='agent'&&m.author!=='status')k=i});parts.splice(k>=0?k+1:parts.length,0,ab)}
+  const turns=actTurns(el.dataset.id),pre={},tail=[];
+  // each turn's pill sits above the first agent message posted after the turn began
+  turns.forEach(t=>{const s=Date.parse(t.start)-1500;const k=msgs.findIndex(m=>m.role==='agent'&&m.author!=='status'&&Date.parse(m.at)>=s&&!pre['u'+msgs.indexOf(m)]);
+    if(k>=0&&!t.legacy){(pre[k]=pre[k]||[]).push(actHTML(t));pre['u'+k]=1}else tail.push(actHTML(t))});
+  const parts=msgs.map((m,i)=>(pre[i]||[]).join('')+msgHTML(m,msgs[i-1]));const ab=tail.join('');if(ab)parts.push(ab);
   th.innerHTML=msgs.length||ab?parts.join(''):`<div class="emptyc">${el.dataset.id==='lead'?'No messages yet. Ask what is in review, what is blocked, or to pick up an item.':'No messages yet. Say what should change and an agent will pick it up.'}</div>`;
-  const last=fl[fl.length-1],busy=fl.some(f=>f.state==='in-progress'),wait=fl.some(f=>f.state==='new'||f.state==='queued'||f.state==='sending');
-  const pill=el.querySelector('.fbtop .pill');pill.hidden=!last;if(last){pill.className='pill f-'+last.state;pill.textContent=FLABEL[last.state]||last.state}
+  const last=fl[fl.length-1],ax=act[el.dataset.id],aid0=activeAgent(el.dataset.id),idle=!!(ax&&ax.turns&&aid0&&ax.agentId===aid0&&!ax.live),busy=fl.some(f=>f.state==='in-progress')&&!idle,wait=fl.some(f=>f.state==='new'||f.state==='queued'||f.state==='sending');
+  const pill=el.querySelector('.fbtop .pill');pill.hidden=!last;if(last){const st=idle&&last.state==='in-progress'?'waiting':last.state;pill.className='pill f-'+st;pill.textContent=FLABEL[st]||st}
   const ty=el.querySelector('.typing');ty.hidden=!(busy||wait);
   if(busy||wait){const ag=[...msgs].reverse().find(m=>m.role==='agent'&&m.author!=='status');
     const aid=activeAgent(el.dataset.id);ty.querySelector('.lbl').innerHTML=busy?aLink(aid,esc(ag?agentName(ag):'Agent'))+' is working…':'Waiting for an agent…'}
@@ -539,7 +543,7 @@ let leadSig='';
 function leadEl(){let el=$('ilead');if(el)return el;el=document.createElement('section');el.className='item lead open';el.id='ilead';el.dataset.id='lead';el.hidden=true;
   el.innerHTML=`<div class="body"><div class="fb"><div class="fbtop"><div class="lt"><h3>Chat</h3><span>Ask about any items, statuses or areas</span></div><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span><button type="button" class="fl-btn fl-icon lmin" aria-label="Minimise Chat" title="Minimise">–</button><button type="button" class="fl-btn fl-icon lclose" aria-label="Close Chat" title="Close (Esc)">✕</button></div><div class="thread"></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`;
   $('list').appendChild(el);el.querySelector('.fbf textarea').placeholder='Ask anything… e.g. "summarise what\'s in review"';return el}
-function drawLead(){const el=leadEl(),fl=fb['lead']||[],s=JSON.stringify(fl)+JSON.stringify(act['lead']||null);
+function drawLead(){const el=leadEl(),fl=fb['lead']||[],s=JSON.stringify(fl)+JSON.stringify(act['lead']||null)+[...actOpen].join();
   if(s!==leadSig){leadSig=s;drawThread(el,fl)}
   const n=fl.flatMap(f=>f.messages||[]).filter(m=>m.role==='agent'&&m.author!=='status').length,seen=+load('leadSeen',0);
   if(!el.hidden)save('leadSeen',n);$('leadFab').classList.toggle('unread',el.hidden&&n>seen);
@@ -593,11 +597,18 @@ let act={},rawA='';const actOpen=new Set();
 function applyActivity(d,t){if(t===rawA)return;rawA=t;act=d||{};if(items.length)renderList()}
 const dur=(a,b)=>{const s=Math.max(0,Math.round((Date.parse(b)-Date.parse(a))/1000));if(!isFinite(s))return'';return s<60?s+'s':s<3600?Math.round(s/60)+'m':Math.floor(s/3600)+'h '+Math.round(s%3600/60)+'m'};
 const ICON={tool:'›',say:'“',think:'∴'};
-function actHTML(itemId){const a=act[itemId];if(!a||!a.lines||!a.lines.length)return'';
-  const open=actOpen.has(itemId),end=a.live?new Date().toISOString():(a.lines.at(-1).at||a.updatedAt);
-  const head=`${a.live?'<span class="adot"></span>':''}<span class="asum">${a.steps||0} step${a.steps===1?'':'s'}${a.current?' · '+esc(a.current):''}${a.startedAt?' · '+dur(a.startedAt,end):''}</span>`;
-  const body=open?`<ol class="atl">${a.lines.slice().reverse().map(l=>`<li class="k-${esc(l.kind)} ${l.status==='failed'?'bad':''}"><span class="ai">${ICON[l.kind]||'·'}</span><span class="at2">${esc(l.text)}</span><span class="tm">${agoSpan(l.at)}</span></li>`).join('')}</ol>${a.files&&a.files.length?`<div class="afiles"><b>Files touched</b>${a.files.map(f=>`<code title="${esc(f)}">${esc(f.replace(/^.*?\/((apps|packages|crates|src|site|tools)\/)/,'$1'))}</code>`).join('')}</div>`:''}`:'';
-  return`<div class="actblk ${open?'open':''} ${a.live?'alive':''}" data-act="${esc(itemId)}"><button type="button" class="ahead" aria-expanded="${open}"><span class="tri">▸</span>${head}</button>${body}</div>`}
+function turnSum(T,lines){const p=[`${T.steps||0} step${T.steps===1?'':'s'}`],e=(T.edits||[]).length;
+  if(e)p.push(`edited ${e} file${e===1?'':'s'}`);if(T.tests)p.push('ran tests');else if(T.cmds)p.push(`ran ${T.cmds} command${T.cmds===1?'':'s'}`);
+  if(!e&&T.reads)p.push(`read ${T.reads} file${T.reads===1?'':'s'}`);return p.join(' · ')}
+// one pill per agent turn; legacy state without turns gets a single pill
+function actTurns(itemId){const a=act[itemId];if(!a||!a.lines||!a.lines.length)return[];
+  if(!a.turns)return[{key:itemId+':0',lines:a.lines,T:{steps:a.steps,cmds:0,edits:a.files||[]},start:a.startedAt,end:a.live?null:(a.lines.at(-1).at||a.updatedAt),live:a.live,legacy:1}];
+  return Object.keys(a.turns).map(Number).sort((x,y)=>x-y).map(n=>{const T=a.turns[n],ls=a.lines.filter(l=>(l.turn||0)===n),cur=n===a.turn;
+    return{key:itemId+':'+n,lines:ls,T,start:T.startedAt,end:cur&&a.live?null:(T.endedAt||(ls.at(-1)||{}).at),live:cur&&a.live}}).filter(t=>t.T.steps||t.lines.length)}
+function actHTML(t){const open=actOpen.has(t.key),end=t.end||new Date().toISOString(),steps=t.lines.filter(l=>l.kind==='tool');
+  const head=`${t.live?'<span class="adot"></span>':''}<span class="asum">${esc(turnSum(t.T))}${t.start?' · '+dur(t.start,end):''}</span>`;
+  const body=open?`<ol class="atl">${steps.map(l=>`<li class="k-tool ${l.status==='failed'?'bad':''}"><span class="ai">›</span><span class="at2">${esc(l.text)}</span><span class="tm">${agoSpan(l.at)}</span></li>`).join('')||'<li class="k-say"><span class="at2">No tool steps</span></li>'}</ol>`:'';
+  return`<div class="actblk ${open?'open':''} ${t.live?'alive':''}" data-act="${esc(t.key)}"><button type="button" class="ahead" aria-expanded="${open}"><span class="tri">▸</span>${head}</button>${body}</div>`}
 function applyFeedback(d,t){
   if(t===rawF)return;rawF=t;
   const arr=Array.isArray(d)?d:(d.feedback||[]);fb={};
@@ -655,7 +666,7 @@ $('list').addEventListener('click',e=>{
 });
 $('list').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.target.matches('.fbf textarea')){e.preventDefault();e.target.form.requestSubmit()}});
 $('list').addEventListener('input',e=>{const t=e.target;if(t.matches('.fbf textarea')){t.style.height='auto';t.style.height=Math.min(160,t.scrollHeight+2)+'px'}});
-$('list').addEventListener('click',e=>{const ah=e.target.closest('.actblk .ahead');if(ah){const id=ah.parentNode.dataset.act;actOpen.has(id)?actOpen.delete(id):actOpen.add(id);const el=ah.closest('.item');delete fsig[el.dataset.id];renderList();return}
+$('list').addEventListener('click',e=>{const ah=e.target.closest('.actblk .ahead');if(ah){const id=ah.closest('.actblk').dataset.act;actOpen.has(id)?actOpen.delete(id):actOpen.add(id);const el=ah.closest('.item');delete fsig[el.dataset.id];leadSig='';renderList();return}
   const c=e.target.closest('.sysc.long');if(c)c.classList.toggle('exp');
   const cl=e.target.closest('.fbf .clip');if(cl){cl.parentNode.querySelector('.fpick').click();return}
   const rm=e.target.closest('.atts .rm');if(rm){const el=rm.closest('.item'),l=pend[el.dataset.id]||[],[x]=l.splice(+rm.dataset.i,1);if(x&&x.blob)URL.revokeObjectURL(x.blob);drawPend(el);return}
