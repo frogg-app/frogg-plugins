@@ -36,6 +36,20 @@ systemctl --user enable --now review-page review-page-feedback review-page-tunne
 - `--units` writes the units and runs `daemon-reload`. It does not restart anything.
 - Restarting the tunnel changes its public URL. Restart only `review-page-feedback` after a worker change.
 
+## Shipping page changes: fl-deploy
+
+`tools/fl-deploy.sh --item <N> --src <plugin dir>` is the only way to change a live page's `site/` or `tools/`. Run the installed copy, from a committed worktree.
+
+1. Lock: `flock` on `state/deploy.lock` (holder, item, commit inside). Others print "queued behind ..." and wait. A holder can't outlive `FL_DEPLOY_MAX` (watchdog), so the lock never goes stale.
+2. Validate: installs the build into a scratch root on a free port with a copy of live `site/`, GitHub sync, activity polling and agent cancel mocked, no worker. Syntax-checks every tool, then `tools/fl-smoke.mjs --full`: sign-in, List, Board, modal, drag, lightbox, Chat send, `/api/health`, no console errors.
+3. Backup: `tools/` (minus `node_modules`, worker state) and `site/index.html`, `tokens.css` to `backups/<ts>-<item>/`, keeping the last 5. With `--migrates-data` it also snapshots and, on rollback, restores `items.json`, `feedback.json`, `activity.json`.
+4. Promote: `install.sh --page`, writes `tools/BUILD.json`, restarts `review-page`, plus `review-page-feedback` if worker-side tools changed. Never the tunnel.
+5. Heartbeat: `GET /api/health` (unauthenticated: commit, uptime, data readable, worker heartbeat age) must report the new commit locally and through the tunnel within 60 s, then `fl-smoke.mjs --live` (sign-in page, main page with a minted session, no console errors).
+6. Rollback on any failure: restore the backup, restart, re-check health, mark the item failed. On success: `state/deployed.json`, `state/deploys.jsonl`, item moves to Review.
+7. One plain line to the item's chat and the Discord thread per outcome. Logs: `state/deploys/<ts>-<item>.log`.
+
+`--validate-only` runs steps 1-2 and never writes to the live page. Workers on `project:feedback-loop` items ship this way (conventions rule 11); all other workers never touch the page.
+
 ## Workflow
 
 1. Render the before image from the base branch and the after image from the change. Use `shoot.sh` against a daemon and web build on your own ports.
