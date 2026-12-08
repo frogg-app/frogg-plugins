@@ -1,51 +1,67 @@
-// Activates dist/daemon.js against a fake host, publishes a gated page and signs in with a
-// locally minted broker assertion. Run after `npm run build`: node --test test/
+// Activates dist/daemon.js against a fake host with real systemd --user units (unique prefix),
+// publishes a gated page and checks login, gating, actor recording, rate limit and logout.
+// Run after `npm run build`: npm test
 import { test } from "node:test"; import assert from "node:assert/strict";
-import crypto from "node:crypto"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
+import { execFileSync } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 8000) { const t = Date.now(); for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t > ms) throw new Error("timeout"); await sleep(150) } }
+async function until(fn, ms = 15000) { const t = Date.now(); for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() - t > ms) throw new Error("timeout"); await sleep(200) } }
 
-test("publish, gate, enrol, sign in, revoke", async () => {
+test("publish as units, log in, gate, record actor, rate limit, logout", async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fl-plugin-")), root = path.join(tmp, "page");
-  const port = 18000 + Math.floor(Math.random() * 1000), O = `http://127.0.0.1:${port}`;
+  const port = 18000 + Math.floor(Math.random() * 1000), O = `http://127.0.0.1:${port}`, prefix = `fltest-${port}`;
   fs.writeFileSync(path.join(tmp, "vfl.env"), [`VFL_ROOT=${root}`, "VFL_CWD=/tmp", "VFL_BRANCH=main", "VFL_HOST=127.0.0.1:1", "VFL_ACCOUNT_ID=x", "VFL_CONFIG_DIR=/tmp", "VFL_DISCORD_THREAD=1", "VFL_DISCORD_REPO=/tmp", 'VFL_APP_NAME="Test App"'].join("\n"));
-  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
-  const store = { gating: true, brokerPublicKey: publicKey.export({ format: "jwk" }).x, allowedEmails: "owner@x.com" };
-  const listeners = [], handlers = new Map(), ac = new AbortController();
+  const store = {}, listeners = [], handlers = new Map(), ac = new AbortController();
   const ctx = {
     log: { debug() {}, info() {}, warn: console.warn, error: console.error },
-    settings: { get: async (k) => store[k], set: async (k, v) => { store[k] = v; for (const l of listeners) await l(k) }, delete: async (k) => { delete store[k] }, all: async () => ({ ...store }), onChange: (l) => (listeners.push(l), { dispose() {} }) },
+    settings: { get: async (k) => store[k], set: async (k, v) => { store[k] = v; for (const l of listeners) l(k) }, delete: async (k) => { delete store[k] }, all: async () => ({ ...store }), onChange: (l) => (listeners.push(l), { dispose() {} }) },
     rpc: { handle: (m, h) => (handlers.set(m, h), { dispose() {} }) },
     ui: { notify() {}, refreshPanel() {}, setBadge() {} }, signal: ac.signal,
   };
-  const mod = await import(path.resolve("dist/daemon.js"));
-  await mod.default(ctx);
+  await (await import(path.resolve("dist/daemon.js"))).default(ctx);
+  const units = [`${prefix}.service`];
   try {
-    await handlers.get("panel.fl-publish.submit")({ values: { id: "t", envFile: path.join(tmp, "vfl.env"), port, tunnel: false, publicUrl: O, worker: false } });
-    assert.equal(fs.readFileSync(path.join(root, "auth/allowed-emails"), "utf8"), "owner@x.com\n");
-    const H = { "cf-connecting-ip": "1.2.3.4" }; // look like tunnel traffic
-    const get = (p, h = {}) => fetch(O + p, { headers: { ...H, ...h }, redirect: "manual" });
-    const r0 = await until(() => get("/").then((r) => r.status === 302 && r));
+    await handlers.get("panel.fl-users.submit")({ values: { username: "Steve", password: "steve" } });
+    await handlers.get("panel.fl-users.submit")({ values: { username: "paz", password: "paz" } });
+    assert.deepEqual(Object.keys(store.users), ["steve", "paz"]); assert.ok(!JSON.stringify(store).includes('"steve"}'));
+    await handlers.get("panel.fl-publish.submit")({ values: { id: "t", envFile: path.join(tmp, "vfl.env"), port, tunnel: false, worker: false, unitPrefix: prefix } });
+    assert.match(execFileSync("systemctl", ["--user", "show", "-p", "Restart", units[0]]).toString(), /Restart=always/);
+    fs.writeFileSync(path.join(root, "site/items.json"), JSON.stringify({ appName: "Test App", items: [{ id: "1", title: "x" }] }));
+    const H = { "cf-connecting-ip": "1.2.3.4", "x-forwarded-proto": "https" }; // look like tunnel traffic
+    const req = (p, o = {}) => fetch(O + p, { redirect: "manual", ...o, headers: { ...H, ...(o.headers || {}) } });
+    const r0 = await until(() => req("/").then((r) => r.status === 302 && r));
     assert.equal(r0.headers.get("location"), "/auth/login");
-    assert.match(await (await get("/auth/login")).text(), /Test App review/);
-
-    const login = async (email, extra) => {
-      const r = await get("/auth/start", extra ? { cookie: extra } : {}); assert.equal(r.status, 302);
-      const nonce = new URL(r.headers.get("location")).searchParams.get("nonce"), nc = r.headers.get("set-cookie").split(";")[0];
-      const now = Math.floor(Date.now() / 1000), p = Buffer.from(JSON.stringify({ email, provider: "github", aud: O, nonce, iat: now, exp: now + 300 })).toString("base64url");
-      return get(`/auth/callback?assertion=${p}.${crypto.sign(null, Buffer.from(p), privateKey).toString("base64url")}`, { cookie: [nc, extra].filter(Boolean).join("; ") });
-    };
-    assert.equal((await login("new@x.com")).status, 403);
-    const { links } = await handlers.get("fl.enrol")();
-    const tok = new URL(links[0].url).searchParams.get("enrol");
-    const ec = (await get(`/auth/login?enrol=${tok}`)).headers.get("set-cookie").split(";")[0];
-    const r1 = await login("new@x.com", ec); assert.equal(r1.status, 302);
-    const sess = r1.headers.getSetCookie().find((c) => c.startsWith(`fl_s_${port}=`)).split(";")[0];
-    assert.equal((await get("/", { cookie: sess })).status, 200);
-    await until(async () => String(store.allowedEmails).includes("new@x.com"));
-    assert.match(await handlers.get("panel.fl.render")().then((p) => p.markdown), /new@x\.com/);
-    await ctx.settings.set("allowedEmails", "owner@x.com"); // revoke
-    assert.equal((await get("/", { cookie: sess })).status, 302);
-  } finally { ac.abort(); await sleep(200); fs.rmSync(tmp, { recursive: true, force: true }) }
+    for (const p of ["/items.json", "/feedback.json", "/api/events", "/api/config", "/api/me"]) assert.equal((await req(p)).status, p.startsWith("/api") ? 401 : 302, p);
+    assert.match(await (await req("/auth/login")).text(), /Frogg Feedback Loop[\s\S]*Test App review/);
+    const login = (u, p, ip = "1.2.3.4") => req("/auth/login", { method: "POST", headers: { "cf-connecting-ip": ip, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: u, password: p }) });
+    assert.equal((await login("steve", "nope")).status, 401);
+    const ok = await login("steve", "steve"); assert.equal(ok.status, 303);
+    const sc = ok.headers.get("set-cookie"); assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Lax/); assert.match(sc, /Secure/);
+    const C = { cookie: sc.split(";")[0] };
+    assert.equal((await req("/", { headers: C })).status, 200);
+    assert.equal((await (await req("/api/me", { headers: C })).json()).user, "steve");
+    const fb = await req("/api/feedback", { method: "POST", headers: { ...C, "content-type": "application/json" }, body: JSON.stringify({ itemId: "1", text: "hi", author: "spoof" }) });
+    assert.equal(fb.status, 200); const entry = (await fb.json()).entry; assert.equal(entry.author, "steve");
+    assert.equal((await req(`/api/feedback/${entry.id}/approve`, { method: "POST", headers: C })).status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(root, "site/feedback.json"), "utf8")).feedback.find((f) => f.id === entry.id);
+    assert.equal(saved.approvedBy, "steve");
+    assert.equal((await req("/api/items/1/done", { method: "POST", headers: C })).status, 200);
+    // rate limit: 5 failures per client
+    for (let i = 0; i < 5; i++) await login("paz", "bad", "9.9.9.9");
+    assert.equal((await login("paz", "paz", "9.9.9.9")).status, 429);
+    assert.equal((await login("paz", "paz", "8.8.8.8")).status, 303);
+    // removing a user ends their sessions; logout clears the cookie
+    await handlers.get("panel.fl-users.submit")({ values: { username: "steve", remove: true } });
+    await until(async () => (await req("/", { headers: C })).status === 302);
+    assert.match((await req("/auth/logout")).headers.get("set-cookie"), /Max-Age=0/);
+    // the unit survives the plugin and restarts after a clean SIGTERM (earlyoom)
+    ac.abort();
+    execFileSync("systemctl", ["--user", "kill", "-s", "TERM", units[0]]);
+    await sleep(500); await until(() => req("/auth/login").then((r) => r.status === 200));
+  } finally {
+    try { execFileSync("systemctl", ["--user", "disable", "--now", ...units], { stdio: "ignore" }) } catch {}
+    for (const u of units) fs.rmSync(path.join(os.homedir(), ".config/systemd/user", u), { force: true });
+    try { execFileSync("systemctl", ["--user", "daemon-reload"]) } catch {}
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
