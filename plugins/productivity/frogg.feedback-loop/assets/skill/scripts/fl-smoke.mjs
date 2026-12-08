@@ -55,12 +55,13 @@ try {
     }
     if (!dragged) fail("no draggable card");
     await p.click(".vtabs button[data-v=list]"); await p.waitForSelector("#list .item:not([hidden])", { timeout: 5000 });
-    // lightbox: open the first render
-    if (!(await p.locator("#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible").count())) { await p.check("#incDone").catch(() => {}); await p.waitForTimeout(300) }
-    const SHOT = "#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible";
-    if (!(await p.locator(SHOT).count())) await p.click("#expand").catch(() => {}); // a toggle: only when nothing is open
-    const fig = p.locator("#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible").first();
-    if (await fig.count()) { await fig.click(); await p.waitForSelector("#lb.on", { timeout: 5000 }); step("lightbox ok"); await p.keyboard.press("Escape") }
+    // lightbox: List view, expand an item that has a render, then click a visible render
+    const SEL = "#list .item:not([hidden]) .shot[data-id], #list .item:not([hidden]) .cmp[data-id]";
+    if (!(await p.locator(SEL).count())) { await p.check("#incDone").catch(() => {}); await p.waitForTimeout(300) }
+    const host = p.locator("#list .item:not([hidden])").filter({ has: p.locator(".shot[data-id], .cmp[data-id]") }).first();
+    if (await host.count() && !(await host.evaluate(e => e.classList.contains("open")))) { await host.locator(".head").click(); await p.waitForTimeout(300) }
+    const fig = p.locator(SEL).filter({ visible: true }).first();
+    if (await fig.count()) { await fig.scrollIntoViewIfNeeded(); await fig.click({ timeout: 10000 }); await p.waitForSelector("#lb.on", { timeout: 5000 }); step("lightbox ok"); await p.keyboard.press("Escape") }
     else step("lightbox skipped (no renders)");
     // chat panel: open and send (scratch only: no worker runs)
     await p.click("#leadFab"); await p.waitForSelector("#ilead:not([hidden])", { timeout: 5000 }); step("chat open ok");
