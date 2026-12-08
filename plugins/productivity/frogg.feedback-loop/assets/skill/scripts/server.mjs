@@ -150,6 +150,30 @@ http.createServer((req, res) => {
     });
     return;
   }
+  const mv = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/move$/);
+  if (mv && req.method === "POST") { // Board drag/drop and the modal status menu
+    const ip = clientIp(req);
+    if (limited("post:" + ip, 20, 60e3)) return send(res, 429, { error: "Too many requests." });
+    let body = ""; req.on("data", c => { if (body.length < 512) body += c });
+    req.on("end", async () => {
+      const LBL = { open: "Open", iterating: "In progress", "in-review": "In review", done: "Done" };
+      let to; try { to = String(JSON.parse(body).to || "") } catch { return send(res, 400, { error: "Bad JSON." }) }
+      if (!LBL[to]) return send(res, 400, { error: "Bad status." });
+      let items = []; try { const d = JSON.parse(fs.readFileSync(path.join(ROOT, "items.json"), "utf8")); items = Array.isArray(d) ? d : d.items } catch {}
+      if (!items.some(x => String(x.id) === mv[1])) return send(res, 404, { error: "Unknown item." });
+      const by = who || "reviewer", env = { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", FEEDBACK_JSON: path.join(ROOT, "feedback.json"), ITEMS_JSON: path.join(ROOT, "items.json") };
+      const run = (script, args) => new Promise((ok, no) => execFile("python3", [path.join(TOOLS, script), ...args], { timeout: 10000, env }, (err, out, eo) => err ? no(new Error(String(eo || err.message))) : ok(out)));
+      try {
+        let fl = []; try { fl = JSON.parse(fs.readFileSync(path.join(ROOT, "feedback.json"), "utf8")).feedback.filter(f => String(f.itemId) === mv[1]) } catch {}
+        const last = fl[fl.length - 1];
+        if (to === "done" && last && last.state === "in-review") { await run("feedback.py", ["approve", last.id]); await run("items.py", ["status", mv[1], "done", `approved by ${by}`]) }
+        else await run("items.py", ["status", mv[1], to, `${to === "done" ? "marked done" : "moved to " + LBL[to]} by ${by}`]);
+        await run("feedback.py", ["moved", mv[1], `Moved to ${LBL[to]} by ${by}`]);
+      } catch (e) { log("move failed", mv[1], e.message.slice(0, 160)); return send(res, 500, { error: "Could not save." }) }
+      log("move", mv[1], to, ip); send(res, 200, { ok: true }); push("items.json"); push("feedback.json");
+    });
+    return;
+  }
   const la = u.match(/^\/api\/lead\/action\/(a[0-9a-f]{8})\/(confirm|cancel)$/);
   if (la && req.method === "POST") {
     const ip = clientIp(req);

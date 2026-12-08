@@ -9,6 +9,7 @@
   feedback.py action <fid> <author> '<json {title,details,items}>'   (lead proposes an action card; prints action id)
   feedback.py decide <actionId> <confirmed|cancelled>   (reviewer only, via the page)
   feedback.py forwarded <fid>          (mark reviewer messages as delivered to an agent)
+  feedback.py moved <itemId> <text>  (board move: status chip in the item's latest thread; a thread-less item gets a 'note' thread, which no agent picks up)
   feedback.py list [itemId]
 """
 import json, os, sys, fcntl, datetime, tempfile, secrets
@@ -41,6 +42,14 @@ with open(F + '.lock', 'a') as lk:
                'author': str(e.get('author') or '')[:60], 'createdAt': now(), 'state': 'new', 'history': []}
         out['messages'] = [{'role': 'reviewer', 'author': out['author'] or 'reviewer', 'text': out['text'], 'at': out['createdAt'], 'forwarded': False, **({'attachments': ATT} if ATT else {})}]
         fb.append(out)
+    elif cmd == 'moved':
+        if len(a) < 2: die(__doc__)
+        t = now(); chip = {'role': 'reviewer', 'author': 'status', 'status': 'moved', 'text': str(a[1])[:200], 'at': t, 'forwarded': True}
+        out = next((x for x in reversed(fb) if x['itemId'] == str(a[0])), None)
+        if out: out.setdefault('messages', []).append(chip)
+        else:
+            out = {'id': 'f' + secrets.token_hex(4), 'itemId': str(a[0]), 'text': '', 'author': 'status', 'createdAt': t, 'state': 'note', 'history': [], 'messages': [chip]}
+            fb.append(out)
     elif cmd in ('state', 'addressed', 'review', 'approve'):
         agent = opt(a, '--agent'); aname = opt(a, '--agent-name'); renders = flag(a, '--renders')
         if cmd == 'approve':
