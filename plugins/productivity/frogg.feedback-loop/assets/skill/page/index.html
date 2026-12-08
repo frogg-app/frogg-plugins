@@ -466,8 +466,11 @@ const aUrl=id=>LINK&&id?LINK+encodeURIComponent(id):'';
 const aLink=(id,inner,cls='')=>{const u=aUrl(id);return u?`<a class="alink ${cls}" href="${esc(u)}" target="_blank" rel="noopener" title="Open in Frogg">${inner}</a>`:inner};
 const runStart=id=>{const f=[...(fb[id]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);if(!f)return null;const h=[...(f.history||[])].reverse().find(x=>x.state==='in-progress');return (h&&h.at)||f.startedAt||null};
 const wkDur=t=>{const s=Math.max(0,Math.floor((Date.now()-Date.parse(t))/1000));if(!isFinite(s))return'';const h=Math.floor(s/3600),m=Math.floor(s/60)%60,ss=s%60,p=n=>String(n).padStart(2,'0');return h?`${h}h ${p(m)}m`:`${m}m ${p(ss)}s`};
-const wkSpan=id=>{const t=runStart(id);return activeAgent(id)?`<span class="fl-wk" data-wk="${esc(t||'')}">Working${t?' · '+wkDur(t):''}</span>`:''};
-setInterval(()=>document.querySelectorAll(':not(.dragging):not(.tk-ghost)>.bd>.fl-wk[data-wk],.item .fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent='Working · '+wkDur(t)}),1000);
+// #172: the card names the assigned agent; a fresh thread shows "Starting agent" until the worker forks it
+const agentOf=id=>{const f=[...(fb[id]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);return f?(f.agentName||'Agent '+f.agentId.slice(0,8)):''};
+const startingOf=id=>{const f=(fb[id]||[]).slice(-1)[0];return !!f&&(f.state==='new'||f.state==='queued')&&!activeAgent(id)&&(items.find(x=>x.id===id)||{}).status==='iterating'};
+const wkSpan=id=>{const t=runStart(id),n=agentOf(id);return activeAgent(id)?`<span class="fl-wk" data-wk="${esc(t||'')}" data-pre="${esc(n?(n.length>28?n.slice(0,27)+'…':n)+' · ':'')}" title="${esc(n)}">${n?esc(n.length>28?n.slice(0,27)+'…':n)+' · ':''}Working${t?' · '+wkDur(t):''}</span>`:startingOf(id)?'<span class="fl-wk">Starting agent…</span>':''};
+setInterval(()=>document.querySelectorAll(':not(.dragging):not(.tk-ghost)>.bd>.fl-wk[data-wk],.item .fl-wk[data-wk]').forEach(e=>{const t=e.dataset.wk;if(t)e.textContent=(e.dataset.pre||'')+'Working · '+wkDur(t)}),1000);
 const activeAgent=itemId=>{const f=[...(fb[itemId]||[])].reverse().find(x=>x.state==='in-progress'&&x.agentId);return f?f.agentId:null};
 function headHTML(it){
   const rs=it.renders,n=openFb(it.id),all=(fb[it.id]||[]).length;
@@ -809,9 +812,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!es||e
 // Board columns (statuses → column). Users drop into Backlog / To do / Review / Done; In progress belongs to agents.
 //   Backlog: open, pending, closed (new from GitHub lands here until triaged)   To do: todo (reviewer-set)
 //   In progress: iterating, rendering, failed   Review: in-review   Done: done, no-ui
-const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'todo'],['In progress',['iterating','rendering','failed'],null],['Review',['in-review'],'in-review'],['Done',['done','no-ui'],'done']];
+const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'todo'],['In progress',['iterating','rendering','failed'],'iterating'],['Review',['in-review'],'in-review'],['Done',['done','no-ui'],'done']];
 const BPILL={'Backlog':'s-open','To do':'s-todo','In progress':'s-iterating','Review':'s-in-review','Done':'s-done'};
-const TO=BCOLS.map(c=>c[2]),TOL={open:'Backlog',todo:'To do','in-review':'Review',done:'Done'};
+const TO=BCOLS.map(c=>c[2]),TOL={open:'Backlog',todo:'To do',iterating:'In progress','in-review':'Review',done:'Done'};
 const colOf=st=>BCOLS.findIndex(c=>c[1].includes(st));
 const colOfIt=it=>activeAgent(it.id)?2:colOf(it.status);
 const bMatch=it=>!q||(('#'+it.id+' '+it.title+' '+(it.area||'')+' '+(it.statusNote||'')).toLowerCase().includes(q));
@@ -826,9 +829,9 @@ function renderBoard(){
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
   if(view!=='board'||drag&&drag.on)return;
-  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id)])),modalId]);
+  const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id),agentOf(it.id),startingOf(it.id)])),modalId]);
   if(s===bsig)return;bsig=s;
-  $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${TO[ci]?'':'<span class="bnote" title="Agents move tickets here">agents</span>'}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
+  $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
     return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span>${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 // Archive (#169): archive.json is loaded only when needed; archived tickets keep renders and threads

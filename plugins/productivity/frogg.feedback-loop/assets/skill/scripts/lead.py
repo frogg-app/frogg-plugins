@@ -5,7 +5,10 @@
   lead.py say "<markdown>"               reply in the Chat panel
   lead.py post <item> "<markdown>"       post into an item's latest thread as Chat (does not start an agent)
   lead.py delegate <item> "<request>"    open a new thread on <item>; the worker forks a per-item agent for it
-  lead.py status <item> <status> [note]  set an item status (done only via `close` with a confirmed action)
+  lead.py status <item> <status> [note]  set an item status (done only via `close` with a confirmed action);
+                                         iterating (In progress) goes through `start`
+  lead.py start <item> [by]              move <item> to In progress and start a per-item agent on it (issue body + notes
+                                         as the request); skipped if a thread is already open; exit 3 = refused (reason on stderr)
   lead.py propose "<title>" "<details>" [item ...]   action card with Confirm/Cancel; prints the action id
   lead.py action <actionId>              prints the action's state: proposed | confirmed | cancelled
   lead.py issue "<title>" "<markdown body>" [--labels a,b] [--area X] [--att last|all|none]
@@ -60,6 +63,25 @@ elif cmd == 'delegate':
     if len(a) < 2: die(__doc__)
     if not any(str(i['id']) == str(a[0]) for i in load('items.json')): die(f'unknown item {a[0]}')
     print(fbpy('add', stdin=json.dumps({'itemId': a[0], 'text': a[1], 'author': 'Chat'})))
+elif cmd == 'start' or (cmd == 'status' and len(a) >= 2 and a[1] == 'iterating'):
+    if not a: die(__doc__)
+    by = (a[1] if cmd == 'start' and len(a) > 1 else AUTHOR)[:60]
+    it = next((i for i in load('items.json') if str(i['id']) == str(a[0])), None)
+    if not it: die(f'unknown item {a[0]}')
+    def refuse(m): print(m, file=sys.stderr); sys.exit(3)
+    if (it.get('github') or {}).get('state') == 'closed': refuse(f"#{it['id']} is closed on GitHub; reopen it before starting an agent.")
+    th = [f for f in load('feedback.json') if str(f['itemId']) == str(it['id'])]
+    live = next((f for f in reversed(th) if f.get('state') in ('new', 'queued', 'in-progress', 'waiting')), None)
+    if live: msg = f"already assigned: thread {live['id']} ({live['state']})"
+    else:
+        body = str(it.get('body') or '').strip(); notes = str(it.get('notes') or '').strip()
+        parts = [p for p in (body, notes if notes and notes not in body else '') if p]
+        if not parts: refuse(f"#{it['id']} has no issue body or notes for an agent to work from; add details first.")
+        req = f"Moved to In progress by {by}. Work on #{it['id']} \"{it['title']}\" from the request below.\n\n" + '\n\n---\nReviewer notes:\n'.join(parts)
+        msg = 'started thread ' + json.loads(fbpy('add', stdin=json.dumps({'itemId': str(it['id']), 'text': req, 'author': by})))['id']
+    r = subprocess.run(['python3', os.path.join(T, 'items.py'), 'status', str(it['id']), 'iterating', f'moved to In progress by {by}'], env=ENV, capture_output=True, text=True)
+    if r.returncode: die(r.stderr.strip())
+    print(f"#{it['id']} In progress: {msg}")
 elif cmd == 'status':
     if len(a) < 2: die(__doc__)
     if a[1] == 'done': die('use: lead.py close <confirmed actionId> <item...>')
