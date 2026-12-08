@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: fl-deploy.sh --item <id> [--src <plugin dir>] [--env <vfl.env>] [--migrates-data] [--validate-only] [--allow-dirty]
 # Ships a Feedback Loop build (the plugin dir of a worker's worktree) to the live page, safely:
-#   lock -> validate in a scratch root (smoke suite) -> backup -> promote -> heartbeat + live smoke -> rollback on failure.
+#   lock -> refuse sources that don't contain the live commit -> validate in a scratch root (smoke suite) -> backup -> promote -> heartbeat + live smoke -> rollback on failure.
 # The only supported way to change the live page's site/ or tools/. Run the INSTALLED copy (@VFL_ROOT@/tools/fl-deploy.sh),
 # never one from a worktree. Never restarts review-page-tunnel.
 set -uo pipefail
@@ -51,6 +51,16 @@ if ! flock -n 9; then
 fi
 printf '{"holder":"%s","pid":%d,"item":"%s","commit":"%s","at":"%s","staleAfterS":%d}\n' "${FB_AUTHOR:-${USER:-?}}" $$ "$ITEM" "$COMMIT" "$(date -u +%FT%TZ)" "$MAX" > "$LOCK"
 SCR="" SPID="" PROMOTED=0 BK="" WORKER_RESTART=0
+# ---- 1b. never go backwards: the source must contain what is live now (checked under the lock, so it sees the
+# latest promotion). Two agents deploying from branches cut at different times would otherwise undo each other.
+LIVE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("sha") or d.get("commit") or "")' "$ROOT/state/deployed.json" 2>/dev/null | sed 's/-dirty$//')
+if [ -n "$LIVE" ] && [ "$LIVE" != unknown ] && [ "${FL_ALLOW_OLDER:-0}" != 1 ]; then
+  git -C "$SRC" cat-file -e "$LIVE^{commit}" 2>/dev/null || git -C "$SRC" fetch -q origin 2>/dev/null
+  if ! git -C "$SRC" merge-base --is-ancestor "$LIVE" HEAD 2>/dev/null; then
+    say "REFUSED: live is $LIVE (#$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("item","?"))' "$ROOT/state/deployed.json")), which $COMMIT does not contain. Rebase onto main first: git fetch origin && git merge origin/main (or rebase), re-test, commit, then run fl-deploy again."
+    : > "$LOCK"; flock -u 9; exit 4
+  fi
+fi
 cleanup() { [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; [ -n "$SCR" ] && [ "${FL_KEEP_SCRATCH:-0}" != 1 ] && rm -rf "$SCR"; : > "$LOCK"; flock -u 9; }
 trap cleanup EXIT
 ( trap 'kill $s; exit 0' TERM; sleep "$MAX" & s=$!; wait $s; kill -TERM $$ ) </dev/null >/dev/null 2>&1 & WD=$!
@@ -144,7 +154,7 @@ timeout 120 env FL_PLAYWRIGHT_DIR="$PW_DIR" node "$HERE/fl-smoke.mjs" --base "$L
 
 # ---- 6. success
 PROMOTED=0
-printf '{"commit":"%s","item":"%s","at":"%s","backup":"%s","log":"%s"}\n' "$COMMIT" "$ITEM" "$(date -u +%FT%TZ)" "$BK" "$LOG" | tee "$ROOT/state/deployed.json" >> "$ROOT/state/deploys.jsonl"
+printf '{"commit":"%s","sha":"%s","item":"%s","at":"%s","backup":"%s","log":"%s"}\n' "$COMMIT" "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" "$ITEM" "$(date -u +%FT%TZ)" "$BK" "$LOG" | tee "$ROOT/state/deployed.json" >> "$ROOT/state/deploys.jsonl"
 set_status in-review "fl-deploy: deployed $COMMIT to the live page"
 notify "#$ITEM: deployed $COMMIT to the live Feedback Loop page (validated, heartbeat + live smoke ok)."
 say "DEPLOYED $COMMIT"
