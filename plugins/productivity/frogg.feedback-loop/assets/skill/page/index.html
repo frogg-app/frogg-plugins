@@ -241,7 +241,7 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 .fbf textarea{flex:1;font:inherit;font-size:14px;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:8px 14px;outline:none;resize:none;line-height:1.45;max-height:160px;min-height:38px}
 .fbf textarea:focus{border-color:rgba(37,181,200,.45)}
 .fbf .send{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--cyan);color:var(--on-accent);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.fbf .send:disabled{opacity:.45;cursor:default}
+.spin{display:inline-block;width:10px;height:10px;border:1.6px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px;margin-right:4px}@keyframes spin{to{transform:rotate(360deg)}}.qbadge{display:inline-flex;align-items:center;font-size:11px;color:var(--amber,var(--muted));margin-right:6px}
 .fberr{font-size:12px;color:var(--coral);padding:0 14px 8px}
 .fberr:empty{display:none}
 @media (max-width:999px){.thread{max-height:65vh}}
@@ -565,7 +565,7 @@ function msgHTML(m,prev){
     const long=String(m.text).length>60;
     return`<div class="sysc ${c} ${long?'long':''}" title="${esc(m.text)}"><span class="tx">${esc(m.text).replace(/agent ([0-9a-f]{8})/,(_,s)=>'agent '+aLink(m.agentId,'<code>'+s+'</code>'))}</span><span class="tm">${agoSpan(m.at)}</span></div>`}
   const rev=isMine(m),cont=prev&&prev.author!=='status'&&!prev.action&&!prev.decision&&isMine(prev)===rev&&(rev||agentName(prev)===agentName(m))&&Date.parse(m.at)-Date.parse(prev.at)<5*60e3;
-  const at=m.pending?'<span class="at">sending…</span>':`<span class="at">${agoSpan(m.at)}</span>`;
+  const at=m.pending?'<span class="at"><span class="spin"></span>sending…</span>':m.role==='reviewer'&&m.forwarded===false&&m.author!=='status'?`<span class="at"><span class="qbadge" title="Delivered when the agent frees up"><span class="spin"></span>queued</span>${agoSpan(m.at)}</span>`:`<span class="at">${agoSpan(m.at)}</span>`;
   const att=attHTML(m);
   if(rev)return`<div class="mrow rev ${cont?'cont':''}"><div class="bub rev ${m.pending?'pending':''}">${m.text?md(m.text):''}${att}${at}</div></div>`;
   const o=m.origin||(m.role==='reviewer'?'user':'agent'),usr=o==='user',nm=usr&&m.author==='unknown'?'Unknown sender':agentName(m);
@@ -632,7 +632,7 @@ function drawLead(){const el=leadEl(),fl=fb['lead']||[],s=JSON.stringify(fl)+JSO
   const n=fl.flatMap(f=>f.messages||[]).filter(m=>m.role==='agent'&&m.author!=='status').length,seen=+load('leadSeen',0);
   if(!el.hidden)save('leadSeen',n);$('leadFab').classList.toggle('unread',el.hidden&&n>seen);
   const busy=fl.some(f=>f.state==='in-progress');$('leadFab').classList.toggle('busy',busy)}
-function setLead(open){const el=leadEl();el.hidden=!open;document.body.classList.toggle('lead-open',open);if(open){drawLead();pinBottom(el);setTimeout(()=>el.querySelector('.fbf textarea').focus(),50)}}
+function setLead(open){try{localStorage.setItem('fl.leadOpen',open?'1':'0')}catch{}const el=leadEl();el.hidden=!open;document.body.classList.toggle('lead-open',open);if(open){drawLead();pinBottom(el);setTimeout(()=>el.querySelector('.fbf textarea').focus(),50)}}
 function renderChips(){
   const P=items.filter(pOk),c={};P.forEach(it=>c[it.status]=(c[it.status]||0)+1);
   $('chips').innerHTML=`<button class="fl-chip chip ${!filter?'sel':''}" data-f=""><b>${incDone?P.length:P.length-(c.done||0)}</b>All</button>`+
@@ -642,6 +642,7 @@ function renderChips(){
 function renderList(){
   const list=$('list');const seen=new Set();let prev=null;
   for(const it of items){
+    if(String(it.id)==='lead')continue; // page Chat id, never a ticket (its element is #ilead)
     seen.add(it.id);
     let el=document.getElementById('i'+it.id);
     if(!el){el=document.createElement('section');el.className='item';el.id='i'+it.id;el.dataset.id=it.id;
@@ -674,7 +675,7 @@ function applyItems(d,t){
   if(t===rawI)return;rawI=t;
   const arr=Array.isArray(d)?d:(d.items||[]);
   if(!Array.isArray(d))setBrand(d.appName,d.subtitle!=null?d.subtitle:d.title);
-  items=arr.filter(x=>x&&x.id!=null).map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
+  items=arr.filter(x=>x&&x.id!=null&&String(x.id)!=='lead').map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
   redraw();
 }
 let act={},rawA='';const actOpen=new Set();
@@ -734,6 +735,8 @@ if(0)$('list').addEventListener('click',async e=>{const ok=e.target.closest('.rv
   if(ch){const t=el.querySelector('.fbf textarea');t.placeholder='';t.focus();return}
   ok.disabled=true;const r=await fetch(`api/feedback/${encodeURIComponent(rb.dataset.fid)}/approve`,{method:'POST'});if(!r.ok){ok.disabled=false;el.querySelector('.fberr').textContent='Could not approve ('+r.status+')'}else{rawF='';poll(true)}});
 $('leadFab').addEventListener('click',()=>setLead($('ilead').hidden));
+// reopen the Chat after a reload/deploy restart if it was open; it closes only on an explicit close
+try{if(localStorage.getItem('fl.leadOpen')==='1')setTimeout(()=>setLead(true),0)}catch{}
 $('list').addEventListener('click',async e=>{const lc=e.target.closest('.lclose');if(lc){setLead(false);return}
   const b=e.target.closest('.ac-ok,.ac-no');if(!b)return;b.disabled=true;
   const r=await fetch(`api/lead/action/${encodeURIComponent(b.dataset.aid)}/${b.classList.contains('ac-ok')?'confirm':'cancel'}`,{method:'POST'});
@@ -767,7 +770,6 @@ $('list').addEventListener('submit',async e=>{
   if(!text&&!files.length)return;
   if(text.length>MAXTXT){err.textContent=`Keep it under ${MAXTXT} characters.`;return}
   const fl=(fb[itemId]||[]).filter(x=>!String(x.id).startsWith('tmp')),fid=fl.length?fl[fl.length-1].id:null;
-  btn.disabled=true;
   const all=()=>Object.values(fb).flat(),now=new Date().toISOString(),snapshot=all().map(x=>({...x}));
   const pm={role:'reviewer',author:'reviewer',text,at:now,pending:true,attachments:files.map(a=>({name:a.name,url:a.blob,type:a.type,size:a.size}))};
   pend[itemId]=[];drawPend(el);
@@ -778,15 +780,15 @@ $('list').addEventListener('submit',async e=>{
   try{
     const attachments=[];
     for(const [i,a] of files.entries()){
-      const ur=await fetch(`api/upload?scope=${encodeURIComponent(fid||('item'+itemId))}&name=${encodeURIComponent(a.name)}`,{method:'POST',headers:{'content-type':'application/octet-stream'},body:a.file});
-      const uj=await ur.json().catch(()=>({}));if(!ur.ok){undo(uj.error||('Upload failed ('+ur.status+')'));btn.disabled=false;return}
+      const ur=await fetch(`api/upload?scope=${encodeURIComponent(fid||('item'+itemId))}&name=${encodeURIComponent(a.name)}`,{method:'POST',headers:{'content-type':'application/octet-stream'},body:a.file,signal:AbortSignal.timeout(120e3)});
+      const uj=await ur.json().catch(()=>({}));if(!ur.ok){undo(uj.error||('Upload failed ('+ur.status+')'));return}
       attachments.push(uj)}
-    const r=await fetch(fid?`api/feedback/${encodeURIComponent(fid)}/reply`:'api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(fid?{text,role:'reviewer',author:'reviewer',attachments}:{itemId,text,author:'reviewer',attachments})});
+    const r=await fetch(fid?`api/feedback/${encodeURIComponent(fid)}/reply`:'api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(fid?{text,role:'reviewer',author:'reviewer',attachments}:{itemId,text,author:'reviewer',attachments}),signal:AbortSignal.timeout(30e3)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)undo(j.error||('Error '+r.status));
     else{rawF='';if(!fid&&j.entry)applyFeedback({feedback:[...snapshot,j.entry]},'ok'+now);poll(true)}
-  }catch{undo('Network error, try again.')}
-  btn.disabled=false;f.text.focus();
+  }catch(x){undo(x&&x.name==='TimeoutError'?'Send timed out, try again.':'Network error, try again.')}
+  if(document.activeElement===document.body)f.text.focus();
 });
 const setHH=()=>document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');
 setHH();window.addEventListener('resize',setHH);
