@@ -56,9 +56,10 @@ try {
     if (!dragged) fail("no draggable card");
     await p.click(".vtabs button[data-v=list]"); await p.waitForSelector("#list .item:not([hidden])", { timeout: 5000 });
     // lightbox: open the first render
-    if (!(await p.locator("#list .item:not([hidden]) .shot[data-id], #list .item:not([hidden]) .cmp[data-id]").count())) { await p.check("#incDone").catch(() => {}); await p.waitForTimeout(300) }
-    await p.click("#expand").catch(() => {});
-    const fig = p.locator("#list .item:not([hidden]) .shot[data-id], #list .item:not([hidden]) .cmp[data-id]").first();
+    if (!(await p.locator("#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible").count())) { await p.check("#incDone").catch(() => {}); await p.waitForTimeout(300) }
+    const SHOT = "#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible";
+    if (!(await p.locator(SHOT).count())) await p.click("#expand").catch(() => {}); // a toggle: only when nothing is open
+    const fig = p.locator("#list .item:not([hidden]) .shot[data-id]:visible, #list .item:not([hidden]) .cmp[data-id]:visible").first();
     if (await fig.count()) { await fig.click(); await p.waitForSelector("#lb.on", { timeout: 5000 }); step("lightbox ok"); await p.keyboard.press("Escape") }
     else step("lightbox skipped (no renders)");
     // chat panel: open and send (scratch only: no worker runs)
