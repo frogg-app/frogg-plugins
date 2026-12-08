@@ -180,30 +180,34 @@ http.createServer((req, res) => {
     return;
   }
   const mv = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/move$/);
-  if (mv && req.method === "POST") { // Board drag/drop, the modal status menu and header Approve. Agents own In progress: no moves into it.
+  if (mv && req.method === "POST") { // Board drag/drop, the modal status menu and header Approve. Into In progress starts a per-item agent (lead.py start, #172).
     const ip = clientIp(req);
     if (limited("post:" + ip, 30, 60e3)) return send(res, 429, { error: "Too many requests." });
     let body = ""; req.on("data", c => { if (body.length < 512) body += c });
     req.on("end", async () => {
-      const LBL = { open: "Backlog", todo: "To do", "in-review": "Review", done: "Done" };
+      const LBL = { open: "Backlog", todo: "To do", iterating: "In progress", "in-review": "Review", done: "Done" };
       let j; try { j = JSON.parse(body || "{}") } catch { return send(res, 400, { error: "Bad JSON." }) }
       const to = j.to == null ? null : String(j.to), order = j.order == null ? null : Number(j.order);
-      if (to !== null && !LBL[to]) return send(res, 400, { error: to === "iterating" ? "In progress is set by agents." : "Bad status." });
+      if (to !== null && !LBL[to]) return send(res, 400, { error: "Bad status." });
       if (order !== null && !Number.isFinite(order)) return send(res, 400, { error: "Bad order." });
       if (to === null && order === null) return send(res, 400, { error: "Nothing to do." });
       let items = []; try { const d = JSON.parse(fs.readFileSync(path.join(ROOT, "items.json"), "utf8")); items = Array.isArray(d) ? d : d.items } catch {}
       if (!items.some(x => String(x.id) === mv[1])) return send(res, 404, { error: "Unknown item." });
       const by = who || "reviewer", env = { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", FEEDBACK_JSON: path.join(ROOT, "feedback.json"), ITEMS_JSON: path.join(ROOT, "items.json") };
-      const run = (script, args) => new Promise((ok, no) => execFile("python3", [path.join(TOOLS, script), ...args], { timeout: 10000, env }, (err, out, eo) => err ? no(new Error(String(eo || err.message))) : ok(out)));
+      const run = (script, args) => new Promise((ok, no) => execFile("python3", [path.join(TOOLS, script), ...args], { timeout: 10000, env }, (err, out, eo) => err ? no(Object.assign(new Error(String(eo || err.message)), { code: err.code })) : ok(out)));
       try {
         if (to !== null) {
           let fl = []; try { fl = JSON.parse(fs.readFileSync(path.join(ROOT, "feedback.json"), "utf8")).feedback.filter(f => String(f.itemId) === mv[1]) } catch {}
           const last = fl[fl.length - 1], busy = [...fl].reverse().find(f => f.state === "in-progress" && f.agentId);
+          if (to === "iterating") {
+            if (!busy) try { await run("lead.py", ["start", mv[1], by]) } catch (e) { if (e.code === 3) return send(res, 409, { error: e.message.trim().slice(0, 200) }); throw e }
+          } else {
           if (busy && !j.cancel) return send(res, 409, { error: "An agent is still working on this item.", agentId: busy.agentId });
           if (busy) { await cancelAgent(busy.agentId); await run("feedback.py", ["cancelled", busy.id, by]); log("cancel agent", busy.agentId, mv[1], ip) }
           if (to === "done" && last && last.state === "in-review") { await run("feedback.py", ["approve", last.id]); await run("items.py", ["status", mv[1], "done", `approved by ${by}`]) }
           else await run("items.py", ["status", mv[1], to, `${to === "done" ? "marked done" : "moved to " + LBL[to]} by ${by}`]);
           await run("feedback.py", ["moved", mv[1], to === "done" && last && last.state === "in-review" ? `Approved by ${by}` : `Moved to ${LBL[to]} by ${by}`]);
+          }
         }
         if (order !== null) await run("items.py", ["order", mv[1], String(order)]);
       } catch (e) { log("move failed", mv[1], e.message.slice(0, 160)); return send(res, 500, { error: /cancel/i.test(e.message) ? "Could not cancel the agent." : "Could not save." }) }
