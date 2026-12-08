@@ -53,13 +53,13 @@ printf '{"holder":"%s","pid":%d,"item":"%s","commit":"%s","at":"%s","staleAfterS
 SCR="" SPID="" PROMOTED=0 BK="" WORKER_RESTART=0
 cleanup() { [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; [ -n "$SCR" ] && [ "${FL_KEEP_SCRATCH:-0}" != 1 ] && rm -rf "$SCR"; : > "$LOCK"; flock -u 9; }
 trap cleanup EXIT
-( sleep "$MAX"; say "watchdog: over ${MAX}s"; kill -TERM $$ ) 2>/dev/null & WD=$!
+( trap 'kill $s; exit 0' TERM; sleep "$MAX" & s=$!; wait $s; kill -TERM $$ ) </dev/null >/dev/null 2>&1 & WD=$!
 trap 'kill $WD 2>/dev/null; cleanup' EXIT
 trap 'say "terminated"; [ $PROMOTED = 1 ] && rollback "deploy timed out"; exit 4' TERM INT
 say "#$ITEM $COMMIT from $SRC (log $LOG)"
 
 # ---- 2. validate in isolation
-fail_validation() { say "VALIDATION FAILED: $1"; set_status failed "fl-deploy: validation failed ($1). Log: $LOG"
+fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; set_status failed "fl-deploy: validation failed ($1). Log: $LOG"
   notify "#$ITEM: fl-deploy validation failed for $COMMIT ($1); live page untouched."; exit 10; }
 SCR=$(mktemp -d /tmp/fl-deploy.XXXXXX)
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
@@ -76,8 +76,9 @@ SPASS=$(openssl rand -hex 12)
   || fail_validation "could not create the scratch login"
 ( cd "$SCR" && exec env SITE_ROOT="$SCR/site" PORT="$PORT" HOST=127.0.0.1 VFL_TOOLS="$SCR/tools" VFL_STATE_DIR="$SCR/state" VFL_AUTH=1 VFL_AUTH_DIR="$SCR/auth" \
   VFL_GH_SYNC=0 VFL_ACTIVITY=0 VFL_CANCEL_MOCK=1 VFL_FEEDBACK_OPEN=1 node "$SCR/tools/server.mjs" ) > "$SCR/server.log" 2>&1 & SPID=$!
-for _ in $(seq 40); do curl -fs "http://127.0.0.1:$PORT/api/health" >/dev/null && break; sleep 0.5; done
-curl -fs "http://127.0.0.1:$PORT/api/health" >/dev/null || { tail -20 "$SCR/server.log"; fail_validation "scratch server not healthy"; }
+up() { local c; c=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health"); [ "$c" = 200 ] || { [ "$c" = 404 ] && curl -fs -o /dev/null -H 'cf-connecting-ip: 203.0.113.9' "http://127.0.0.1:$PORT/auth/login"; }; }
+for _ in $(seq 40); do up && break; sleep 0.5; done   # 404 = a build without /api/health (pre fl-deploy)
+up || { tail -20 "$SCR/server.log"; fail_validation "scratch server not healthy"; }
 SMOKE="$HERE/fl-smoke.mjs"; [ -f "$SMOKE" ] || SMOKE="$SRC/assets/skill/scripts/fl-smoke.mjs"
 timeout 240 env FL_PLAYWRIGHT_DIR="$PW_DIR" node "$SMOKE" --base "http://127.0.0.1:$PORT" --full --remote --user smoke --pass "$SPASS" \
   || { tail -20 "$SCR/server.log"; fail_validation "smoke suite failed"; }
