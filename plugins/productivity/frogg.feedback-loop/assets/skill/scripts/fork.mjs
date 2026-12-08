@@ -16,8 +16,11 @@ const BASE_JSON = path.join(STATE_DIR, "base.json");
 const RUNDOWN = E.VFL_RUNDOWN || path.join(STATE_DIR, "rundown.md");
 // Agents run in their own directory so Frogg lists them as a separate "feedback-loop" project,
 // not under the repo checkout (#171). They still create worktrees from VFL_CWD by absolute path.
-const CWD = E.VFL_AGENT_CWD || path.join(STATE_DIR, "..", "feedback-loop");
-fs.mkdirSync(CWD, { recursive: true });
+// The dir must be a registered Frogg project or create/resume fails; ensureProject() registers it
+// and falls back to the repo checkout (pre-#171 behaviour) if registration fails.
+const AGENT_CWD = E.VFL_AGENT_CWD || path.join(STATE_DIR, "..", "feedback-loop");
+const FALLBACK_CWD = E.VFL_CWD || "@VFL_CWD@";
+let CWD = AGENT_CWD;
 const LABELS = { source: "feedback-loop" };
 const ACCOUNT = E.VFL_ACCOUNT_ID || "@VFL_ACCOUNT_ID@";
 const CONFIG_DIR = E.VFL_CONFIG_DIR || "@VFL_CONFIG_DIR@";
@@ -47,7 +50,16 @@ export function usage(sid) {
   return out;
 }
 
-async function client() { return connectToDaemon({ host: HOST, timeout: 30000 }) }
+let projectChecked = false;
+async function ensureProject(c) {
+  if (projectChecked) return; projectChecked = true;
+  try {
+    fs.mkdirSync(AGENT_CWD, { recursive: true });
+    const r = await c.addProject(AGENT_CWD);
+    const err = r?.error ?? r?.payload?.error; if (err) throw new Error(typeof err === "string" ? err : JSON.stringify(err));
+  } catch (e) { console.error(`feedback-loop project unavailable (${e.message}); falling back to ${FALLBACK_CWD}`); CWD = FALLBACK_CWD }
+}
+async function client() { const c = await connectToDaemon({ host: HOST, timeout: 30000 }); await ensureProject(c); return c }
 const cfg = (title) => ({ provider: "claude", model: MODEL, cwd: CWD, modeId: "bypassPermissions", thinkingOptionId: THINKING,
   providerAccountId: ACCOUNT, title, labels: LABELS, ...(E.VFL_CALLER_AGENT_ID ? { callerAgentId: E.VFL_CALLER_AGENT_ID } : {}) });
 
