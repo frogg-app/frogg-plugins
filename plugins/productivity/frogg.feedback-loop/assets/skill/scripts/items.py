@@ -9,6 +9,7 @@
   items.py assign <id> '<json list of names>'  (#167: the ticket's assignees; [] clears)
   items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
   items.py archive <id> | restore <id>     (moves the item between items.json and archive.json)
+  items.py drop <id>                       (delete a stray non-ticket entry, e.g. 'lead'; numeric issue ids refuse)
   items.py archive-done [days]             (archives every done/no-ui item; with days, only those untouched that long)
 Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board column mapping.
 """
@@ -20,6 +21,8 @@ a = sys.argv[1:]
 if a[:1] == ['archive-done'] and len(a) == 1: a.append('all')
 if len(a) < 2: die(__doc__)
 cmd, iid = a[0], str(a[1]).lstrip('#')
+# 'lead' is the page Chat, never a ticket: writes for it are no-ops (only drop may touch it)
+if iid.lower() in ('lead', 'chat') and cmd != 'drop': print(json.dumps({'skipped': iid})); sys.exit(0)
 now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 A = os.path.join(os.path.dirname(F), 'archive.json')
 def write(path, d):
@@ -53,6 +56,11 @@ with open(F + '.lock', 'a') as lk:
             moved = [str(x['id']) for x in pick]
         if moved: write(A, ad); write(F, d)
         print(json.dumps({cmd: moved})); sys.exit(0)
+    if cmd == 'drop':
+        if iid.isdigit(): die('drop is for stray non-ticket entries; archive real tickets')
+        n = len(items); items[:] = [x for x in items if str(x.get('id')) != iid]
+        if len(items) != n: write(F, d)
+        print(json.dumps({'dropped': n - len(items)})); sys.exit(0)
     it = next((x for x in items if str(x.get('id')) == iid), None)
     if it is None:
         it = {'id': iid, 'title': iid, 'area': '', 'status': 'pending', 'statusNote': '', 'updatedAt': now, 'renders': [], 'notes': ''}
