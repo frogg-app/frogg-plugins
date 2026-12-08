@@ -174,5 +174,9 @@ async function upkeep() {
 
 let t; fs.watch(SITE, (_e, f) => { if (f === "feedback.json") { clearTimeout(t); t = setTimeout(tick, 1000) } });
 setInterval(tick, 20e3);
+// Heartbeat for /api/health (fl-deploy checks it after restarting the worker).
+const HB = path.join(E.VFL_STATE_DIR || `${ROOT}/state`, "worker-heartbeat");
+const beat = () => { try { fs.mkdirSync(path.dirname(HB), { recursive: true }); fs.writeFileSync(HB, new Date().toISOString()) } catch {} };
+beat(); setInterval(beat, 15e3);
 setInterval(upkeep, 60e3);
 log("feedback worker up (fork mode)"); upkeep().then(tick);

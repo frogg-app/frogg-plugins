@@ -125,11 +125,22 @@ async function cancelAgent(agentId) {
   const c = await connectToDaemon({ host: process.env.VFL_HOST || "@VFL_HOST@", timeout: 20000 });
   try { await c.cancelAgent(agentId) } catch (e) { throw new Error("cancel failed: " + e.message) } finally { try { await c.close?.() } catch {} }
 }
+// GET /api/health: unauthenticated liveness for fl-deploy and monitors. No secrets: build id, uptime, data and worker freshness.
+const STARTED = Date.now(), STATE_DIR = process.env.VFL_STATE_DIR || path.join(path.dirname(ROOT), "state");
+let BUILD = {}; try { BUILD = JSON.parse(fs.readFileSync(path.join(TOOLS, "BUILD.json"), "utf8")) } catch {}
+function health() {
+  const data = {}; for (const f of ["items.json", "feedback.json"]) { try { JSON.parse(fs.readFileSync(path.join(ROOT, f), "utf8")); data[f] = true } catch { data[f] = false } }
+  let hb = null; try { hb = Math.round((Date.now() - fs.statSync(path.join(STATE_DIR, "worker-heartbeat")).mtimeMs) / 1000) } catch {}
+  const ok = Object.values(data).every(Boolean);
+  return { ok, commit: BUILD.commit || "dev", item: BUILD.item || null, deployedAt: BUILD.deployedAt || null, startedAt: new Date(STARTED).toISOString(),
+    uptimeS: Math.round((Date.now() - STARTED) / 1000), data, worker: { heartbeatAgeS: hb, fresh: hb !== null && hb < 90 } };
+}
 // failed-pass lockout check (10 bad attempts / hour / client)
 const lockedOut = ip => (hits.get("bad:" + ip) || []).filter(x => Date.now() - x < 3600e3).length >= 10;
 
 http.createServer((req, res) => {
   const u = req.url.split("?")[0];
+  if (u === "/api/health" && (req.method === "GET" || req.method === "HEAD")) { const h = health(); return send(res, h.ok ? 200 : 503, h) }
   if (auth.handle(req, res, u)) return;
   const g = auth.gate(req, res, u); if (!g) return;
   const who = g.email, remote = auth.enabled && !auth.isLocal(req);
