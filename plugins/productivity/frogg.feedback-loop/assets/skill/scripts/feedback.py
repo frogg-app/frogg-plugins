@@ -12,12 +12,46 @@
   feedback.py cancelled <fid> <by>     (reviewer cancelled the agent's task from the Board: thread -> failed, 'Task cancelled by <by>' chip)
   feedback.py moved <itemId> <text>  (board move: status chip in the item's latest thread; a thread-less item gets a 'note' thread, which no agent picks up)
   feedback.py list [itemId]
+  feedback.py migrate-origin           (one-off, idempotent: infer origin metadata on messages that have none)
+Every new message gets origin metadata (#176): origin (user|agent|system|integration), author, authorId, via
+(page|api|script|discord|github) and onBehalfOf for relays. Callers set it with FB_META='<json>' (the server does,
+from the session); otherwise it comes from FB_ORIGIN / FB_AUTHOR_ID / FB_VIA / FB_ON_BEHALF_OF, and a reviewer-role
+message from a script is recorded as relayed (origin agent), never as the signed-in user.
 """
 import json, os, sys, fcntl, datetime, tempfile, secrets
 ATT = json.loads(os.environ.get('FB_ATTACHMENTS') or '[]')[:10]
 F = os.environ.get('FEEDBACK_JSON', '@VFL_ROOT@/site/feedback.json')
 STATES = {'new', 'queued', 'in-progress', 'waiting', 'in-review', 'addressed', 'failed'}
 REVIEWER = os.environ.get('FB_ACTOR') == 'reviewer'
+META = json.loads(os.environ.get('FB_META') or '{}')
+def users():
+    p = os.path.join(os.environ.get('VFL_AUTH_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(F))), 'auth'), 'users.json')
+    try: return set(json.load(open(p)).get('users', {}))
+    except Exception: return set()
+def stamp(m):
+    """Origin metadata for a message this call created."""
+    if 'origin' in m: return
+    if m.get('author') == 'status' or m.get('decision') is not None and not META:
+        m.update(origin='system', via='script'); return
+    if META:
+        for k in ('origin', 'author', 'authorId', 'via', 'onBehalfOf'):
+            if META.get(k) and not (k == 'author' and m.get('author') == 'status'): m[k] = str(META[k])[:80]
+        m.setdefault('origin', 'agent'); m.setdefault('via', 'api'); return
+    m['origin'] = os.environ.get('FB_ORIGIN') or 'agent'
+    m['authorId'] = os.environ.get('FB_AUTHOR_ID') or os.environ.get('FROGG_AGENT_ID') or m.get('author') or 'agent'
+    m['via'] = os.environ.get('FB_VIA') or 'script'
+    if m.get('role') == 'reviewer' and m['origin'] != 'user':
+        m['onBehalfOf'] = os.environ.get('FB_ON_BEHALF_OF') or 'reviewer'
+def infer(m, known):
+    """Legacy messages: best guess, and anything unproven renders on the left."""
+    if 'origin' in m: return False
+    a = str(m.get('author') or '')
+    if a == 'status' or m.get('status'): m.update(origin='system', via='script')
+    elif m.get('role') == 'agent': m.update(origin='agent', authorId=a or 'agent', via='script')
+    elif a.lower() in known: m.update(origin='user', authorId=a.lower(), via='page')
+    elif a in ('', 'reviewer'): m.update(origin='user', author='unknown', authorId='unknown', via='page')
+    else: m.update(origin='agent', authorId=a, via='api', onBehalfOf='unknown')
+    return True
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
 def die(m): print(m, file=sys.stderr); sys.exit(2)
 def opt(a, k):
@@ -35,9 +69,15 @@ with open(F + '.lock', 'a') as lk:
     d = json.load(open(F)) if os.path.exists(F) else {'feedback': []}
     fb = d.setdefault('feedback', [])
     out = None
+    before = {id(m) for x in fb for m in x.get('messages', [])}
+    if cmd == 'migrate-origin':
+        known = users(); n = sum(infer(m, known) for x in fb for m in x.get('messages', []))
+        if not n: print('migrate-origin: nothing to do'); sys.exit(0)
+        out = {'migrated': n}
     if cmd == 'list':
         print(json.dumps([x for x in fb if not a or x['itemId'] == a[0]], indent=1)); sys.exit(0)
-    if cmd == 'add':
+    if cmd == 'migrate-origin': pass
+    elif cmd == 'add':
         e = json.load(sys.stdin)
         out = {'id': 'f' + secrets.token_hex(4), 'itemId': str(e['itemId']), 'text': str(e['text']),
                'author': str(e.get('author') or '')[:60], 'createdAt': now(), 'state': 'new', 'history': []}
@@ -150,6 +190,9 @@ with open(F + '.lock', 'a') as lk:
     ev = None
     if cmd in ('state', 'addressed', 'review') and len(a) > 1: ev = {'in-progress': 'start', 'in-review': 'review', 'failed': 'end'}.get(a[1])
     elif cmd == 'cancelled': ev = 'end'
+    for x in fb:
+        for m in x.get('messages', []):
+            if id(m) not in before: stamp(m)
     ev_item = str(out.get('itemId')) if ev and isinstance(out, dict) and out.get('itemId') not in (None, 'lead') else None
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(F), prefix='.feedback.', suffix='.tmp')
     with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False); f.write('\n')

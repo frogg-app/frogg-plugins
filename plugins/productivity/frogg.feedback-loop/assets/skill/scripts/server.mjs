@@ -94,6 +94,17 @@ function serveStatic(req, res) {
   });
 }
 
+// Origin metadata (#176), decided here from the session, never from the request body. A signed-in user is
+// origin 'user'. A call with no session on a gated page (a local agent or script) is a relay: origin 'agent',
+// with the caller's name and onBehalfOf. A page without sign-in has no identities, so its posts count as the reviewer.
+const clip = (v, n = 60) => String(v || "").trim().slice(0, n);
+function metaFor(who, j, role) {
+  if (who) return { origin: "user", author: who, authorId: who, via: "page" };
+  const name = clip(j.author) || (role === "agent" ? "agent" : "");
+  if (role === "agent") return { origin: "agent", author: name, authorId: clip(j.agentId, 80) || name, via: "api" };
+  if (!auth.enabled) return { origin: "user", author: name || "reviewer", authorId: name || "reviewer", via: "page" };
+  return { origin: "agent", author: name || "agent", authorId: clip(j.agentId, 80) || name || "agent", via: "api", onBehalfOf: clip(j.onBehalfOf) || "reviewer" };
+}
 function postFeedback(req, res, who) {
   const ip = clientIp(req);
   if (limited("post:" + ip, 6, 60e3) || limited("post-h:" + ip, 40, 3600e3) || limited("post-all", 120, 3600e3))
@@ -110,7 +121,7 @@ function postFeedback(req, res, who) {
     if (text.length > MAX_TEXT) return send(res, 400, { error: `Keep it under ${MAX_TEXT} characters.` });
     let items; try { const d = JSON.parse(readJ("items.json")); items = Array.isArray(d) ? d : d.items } catch { items = [] }
     if (itemId !== "lead" && !items.some(x => String(x.id) === itemId)) return send(res, 400, { error: "Unknown item." });
-    const p = execFile("python3", [path.join(TOOLS, "feedback.py"), "add"], { timeout: 10000, env: { ...process.env, FB_ATTACHMENTS: JSON.stringify(atts), FEEDBACK_JSON: path.join(ROOT, "feedback.json") } }, (err, out) => {
+    const p = execFile("python3", [path.join(TOOLS, "feedback.py"), "add"], { timeout: 10000, env: { ...process.env, FB_ATTACHMENTS: JSON.stringify(atts), FB_META: JSON.stringify(metaFor(who, j, "reviewer")), FEEDBACK_JSON: path.join(ROOT, "feedback.json") } }, (err, out) => {
       if (err) { log("add failed", err.message); return send(res, 500, { error: "Could not save." }) }
       log("feedback", itemId, ip); send(res, 200, { ok: true, entry: JSON.parse(out) }); push("feedback.json");
     });
@@ -219,7 +230,7 @@ http.createServer((req, res) => {
   if (la && req.method === "POST") {
     const ip = clientIp(req);
     if (limited("post:" + ip, 10, 60e3)) return send(res, 429, { error: "Too many requests." });
-    const env = { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", FEEDBACK_JSON: path.join(ROOT, "feedback.json") };
+    const env = { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", FB_META: JSON.stringify(metaFor(who, {}, "reviewer")), FEEDBACK_JSON: path.join(ROOT, "feedback.json") };
     execFile("python3", [path.join(TOOLS, "feedback.py"), "decide", la[1], la[2] === "confirm" ? "confirmed" : "cancelled"], { timeout: 10000, env }, (err, out, eo) => {
       if (err) return send(res, /no action/.test(eo) ? 404 : 409, { error: String(eo || "").trim().slice(0, 120) || "Could not save." });
       log("lead action", la[1], la[2], ip); send(res, 200, { ok: true }); push("feedback.json");
@@ -252,7 +263,7 @@ http.createServer((req, res) => {
       const atts = checkAtts(j.attachments);
       if (!text && !atts.length) return send(res, 400, { error: "Empty reply." });
       if (text.length > MAX_TEXT) return send(res, 400, { error: `Keep it under ${MAX_TEXT} characters.` });
-      execFile("python3", [path.join(TOOLS, "feedback.py"), "msg", rm[1], role, author, text], { timeout: 10000, env: { ...process.env, FB_ATTACHMENTS: JSON.stringify(atts), FEEDBACK_JSON: path.join(ROOT, "feedback.json") } }, (err, out, eo) => {
+      execFile("python3", [path.join(TOOLS, "feedback.py"), "msg", rm[1], role, author, text], { timeout: 10000, env: { ...process.env, FB_ATTACHMENTS: JSON.stringify(atts), FB_META: JSON.stringify(metaFor(who, j, role)), FEEDBACK_JSON: path.join(ROOT, "feedback.json") } }, (err, out, eo) => {
         if (err) return send(res, /no feedback/.test(eo) ? 404 : 500, { error: /no feedback/.test(eo) ? "Unknown feedback." : "Could not save." });
         log("reply", rm[1], role, ip); send(res, 200, { ok: true, ...JSON.parse(out) }); push("feedback.json");
       });
@@ -273,6 +284,8 @@ http.createServer((req, res) => {
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end() }
   serveStatic(req, res);
 }).listen(PORT, HOST, () => log(`renders server on ${HOST}:${PORT}`));
+// Messages written before #176 get inferred origin metadata (idempotent; a no-op once done)
+execFile("python3", [path.join(TOOLS, "feedback.py"), "migrate-origin"], { timeout: 30000, env: { ...process.env, FEEDBACK_JSON: path.join(ROOT, "feedback.json") } }, (err, out) => { if (!err && /migrated/.test(out)) { log("migrate-origin", out.trim()); push("feedback.json") } });
 if (process.env.VFL_ACTIVITY !== "0") startActivity({ root: ROOT, onChange: () => push("activity.json"), log });
 // GitHub issue sync (gh CLI, no agent tokens): new open issues become items, existing ones get title/state.
 const GH_EVERY = +(process.env.VFL_GH_EVERY_MS || 300e3);
