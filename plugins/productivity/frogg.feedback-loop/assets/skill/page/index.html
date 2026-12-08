@@ -50,7 +50,7 @@ h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em;flex:1;min-widt
 
 /* status colours */
 .s-pending{--c:var(--faint)}.s-rendering{--c:var(--cyan)}.s-done{--c:var(--mint)}
-.s-no-ui{--c:var(--violet)}.s-in-review{--c:var(--cyan2)}.s-open{--c:var(--fl-st-open)}.s-closed{--c:var(--faint)}.s-failed{--c:var(--coral)}.s-iterating{--c:var(--amber)}.s-todo{--c:var(--fl-st-todo)}
+.s-no-ui{--c:var(--violet)}.s-in-review{--c:var(--cyan2)}.s-open{--c:var(--fl-st-open)}.s-closed{--c:var(--faint)}.s-failed{--c:var(--coral)}.s-iterating{--c:var(--amber)}.s-todo{--c:var(--fl-st-todo)}.s-blocked{--c:var(--coral)}
 .chip[class*=" s-"] .dot{background:var(--c)}
 .pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 28%,transparent);white-space:nowrap}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
@@ -382,6 +382,9 @@ body.nodrop-tk,body.nodrop-tk *{cursor:not-allowed!important}
 
 /* columns stretch to the board's full height so empty space below the last card is a drop zone */
 #board{align-items:stretch}
+#board.hasbl{grid-template-columns:repeat(6,minmax(200px,1fr))}
+.bcol.blockedcol{order:-1}
+.tk .blw{display:block;font-size:12px;line-height:1.4;color:var(--coral);padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--coral) 10%,transparent)}.tk .blw b{font-weight:600}
 .bcol{min-height:calc(100vh - var(--hh,150px) - 40px);padding-bottom:12px}
 body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 
@@ -431,8 +434,8 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
 
 <script>
 (()=>{
-const STATUSES=['in-review','todo','iterating','failed','rendering','open','pending','done','no-ui'];
-const LABEL={'in-review':'In review',todo:'To do',open:'Open',closed:'Closed',pending:'Pending',rendering:'Rendering',done:'Done','no-ui':'No UI',failed:'Failed',iterating:'Iterating'};
+const STATUSES=['in-review','blocked','todo','iterating','failed','rendering','open','pending','done','no-ui'];
+const LABEL={'in-review':'In review',todo:'To do',open:'Open',closed:'Closed',pending:'Pending',rendering:'Rendering',done:'Done','no-ui':'No UI',failed:'Failed',iterating:'Iterating',blocked:'Blocked'};
 const FLABEL={sending:'Sending',new:'New',queued:'Queued','in-progress':'In progress',addressed:'Approved','in-review':'In review',failed:'Failed',waiting:'Waiting on you',note:'Status'};
 const POLL=5000,MAXTXT=4000;
 const $=id=>document.getElementById(id);
@@ -829,8 +832,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!es||e
 // Board columns (statuses → column). Users drop into Backlog / To do / Review / Done; In progress belongs to agents.
 //   Backlog: open, pending, closed (new from GitHub lands here until triaged)   To do: todo (reviewer-set)
 //   In progress: iterating, rendering, failed   Review: in-review   Done: done, no-ui
-const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'todo'],['In progress',['iterating','rendering','failed'],'iterating'],['Review',['in-review'],'in-review'],['Done',['done','no-ui'],'done']];
-const BPILL={'Backlog':'s-open','To do':'s-todo','In progress':'s-iterating','Review':'s-in-review','Done':'s-done'};
+const BCOLS=[['Backlog',['open','pending','closed'],'open'],['To do',['todo'],'todo'],['In progress',['iterating','rendering','failed'],'iterating'],['Review',['in-review'],'in-review'],['Done',['done','no-ui'],'done'],['Blocked',['blocked'],'']];
+const BPILL={'Backlog':'s-open','To do':'s-todo','In progress':'s-iterating','Review':'s-in-review','Done':'s-done','Blocked':'s-blocked'};
 const TO=BCOLS.map(c=>c[2]),TOL={open:'Backlog',todo:'To do',iterating:'In progress','in-review':'Review',done:'Done'};
 const colOf=st=>BCOLS.findIndex(c=>c[1].includes(st));
 const colOfIt=it=>activeAgent(it.id)?2:colOf(it.status);
@@ -848,8 +851,9 @@ function renderBoard(){
   if(view!=='board'||drag&&drag.on)return;
   const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,projOf(it),proj,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id),agentOf(it.id),startingOf(it.id)])),modalId]);
   if(s===bsig)return;bsig=s;
-  $('board').innerHTML=cols.map(([n,l],ci)=>`<section class="bcol ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
-    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${ptag(it)}${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span>${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
+  const hasBl=cols[5][1].length>0;$('board').classList.toggle('hasbl',hasBl);
+  $('board').innerHTML=cols.map(([n,l],ci)=>n==='Blocked'&&!l.length?'':`<section class="bcol ${n==='Blocked'?'blockedcol':''} ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}${n==='Blocked'?'<span class="bnote" title="Set by agents with set-status.sh blocked; hidden when empty">waiting on something</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
+    return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${ptag(it)}${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span>${it.status==='blocked'?`<span class="blw"><b>Waiting on</b> ${esc(it.statusNote||'unspecified')}</span>`:''}${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 // Archive (#169): archive.json is loaded only when needed; archived tickets keep renders and threads
 let arch=[],archRaw='',archLoading=0;

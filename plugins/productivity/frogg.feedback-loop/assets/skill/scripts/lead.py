@@ -5,7 +5,7 @@
   lead.py say "<markdown>"               reply in the Chat panel
   lead.py post <item> "<markdown>"       post into an item's latest thread as Chat (does not start an agent)
   lead.py delegate <item> "<request>"    open a new thread on <item>; the worker forks a per-item agent for it
-  lead.py status <item> <status> [note]  set an item status (done only via `close` with a confirmed action);
+  lead.py status <item> <status> [note]  set an item status (blocked: note = what it waits on, e.g. "#163") (done only via `close` with a confirmed action);
                                          iterating (In progress) goes through `start`
   lead.py start <item> [by]              move <item> to In progress and start a per-item agent on it (issue body + notes
                                          as the request); skipped if a thread is already open; exit 3 = refused (reason on stderr)
