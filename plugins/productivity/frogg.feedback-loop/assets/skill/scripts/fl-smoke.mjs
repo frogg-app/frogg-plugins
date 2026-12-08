@@ -74,5 +74,6 @@ try {
   const errs = errors.filter(e => !/favicon/.test(e));
   if (errs.length) fail("console errors:\n  " + errs.join("\n  "));
   step("PASS");
-} catch (e) { if (!process.exitCode) { console.error("SMOKE FAIL: " + e.message); process.exitCode = 1 } }
+} catch (e) { if (!process.exitCode) { console.error("SMOKE FAIL: " + e.message); process.exitCode = 1 }
+  if (errors.length) console.error("console errors seen:\n  " + errors.slice(0, 10).join("\n  ")) }
 finally { await browser.close() }
