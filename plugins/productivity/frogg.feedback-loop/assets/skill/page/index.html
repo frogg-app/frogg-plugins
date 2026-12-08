@@ -623,7 +623,7 @@ function drawLead(){const el=leadEl(),fl=fb['lead']||[],s=JSON.stringify(fl)+JSO
   const n=fl.flatMap(f=>f.messages||[]).filter(m=>m.role==='agent'&&m.author!=='status').length,seen=+load('leadSeen',0);
   if(!el.hidden)save('leadSeen',n);$('leadFab').classList.toggle('unread',el.hidden&&n>seen);
   const busy=fl.some(f=>f.state==='in-progress');$('leadFab').classList.toggle('busy',busy)}
-function setLead(open){const el=leadEl();el.hidden=!open;document.body.classList.toggle('lead-open',open);if(open){drawLead();pinBottom(el);setTimeout(()=>el.querySelector('.fbf textarea').focus(),50)}}
+function setLead(open){try{localStorage.setItem('fl.leadOpen',open?'1':'0')}catch{}const el=leadEl();el.hidden=!open;document.body.classList.toggle('lead-open',open);if(open){drawLead();pinBottom(el);setTimeout(()=>el.querySelector('.fbf textarea').focus(),50)}}
 function renderChips(){
   const P=items.filter(pOk),c={};P.forEach(it=>c[it.status]=(c[it.status]||0)+1);
   $('chips').innerHTML=`<button class="fl-chip chip ${!filter?'sel':''}" data-f=""><b>${incDone?P.length:P.length-(c.done||0)}</b>All</button>`+
@@ -633,6 +633,7 @@ function renderChips(){
 function renderList(){
   const list=$('list');const seen=new Set();let prev=null;
   for(const it of items){
+    if(String(it.id)==='lead')continue; // page Chat id, never a ticket (its element is #ilead)
     seen.add(it.id);
     let el=document.getElementById('i'+it.id);
     if(!el){el=document.createElement('section');el.className='item';el.id='i'+it.id;el.dataset.id=it.id;
@@ -665,7 +666,7 @@ function applyItems(d,t){
   if(t===rawI)return;rawI=t;
   const arr=Array.isArray(d)?d:(d.items||[]);
   if(!Array.isArray(d))setBrand(d.appName,d.subtitle!=null?d.subtitle:d.title);
-  items=arr.filter(x=>x&&x.id!=null).map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
+  items=arr.filter(x=>x&&x.id!=null&&String(x.id)!=='lead').map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
   redraw();
 }
 let act={},rawA='';const actOpen=new Set();
@@ -725,6 +726,8 @@ if(0)$('list').addEventListener('click',async e=>{const ok=e.target.closest('.rv
   if(ch){const t=el.querySelector('.fbf textarea');t.placeholder='';t.focus();return}
   ok.disabled=true;const r=await fetch(`api/feedback/${encodeURIComponent(rb.dataset.fid)}/approve`,{method:'POST'});if(!r.ok){ok.disabled=false;el.querySelector('.fberr').textContent='Could not approve ('+r.status+')'}else{rawF='';poll(true)}});
 $('leadFab').addEventListener('click',()=>setLead($('ilead').hidden));
+// reopen the Chat after a reload/deploy restart if it was open; it closes only on an explicit close
+try{if(localStorage.getItem('fl.leadOpen')==='1')setTimeout(()=>setLead(true),0)}catch{}
 $('list').addEventListener('click',async e=>{const lc=e.target.closest('.lclose');if(lc){setLead(false);return}
   const b=e.target.closest('.ac-ok,.ac-no');if(!b)return;b.disabled=true;
   const r=await fetch(`api/lead/action/${encodeURIComponent(b.dataset.aid)}/${b.classList.contains('ac-ok')?'confirm':'cancel'}`,{method:'POST'});

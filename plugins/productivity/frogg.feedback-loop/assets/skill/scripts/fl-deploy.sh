@@ -41,7 +41,12 @@ print(fb[-1]["id"] if fb else "")' "$ROOT/site/feedback.json" "$ITEM" 2>/dev/nul
     (cd "$VFL_DISCORD_REPO" && node scripts/discord/discord.mjs reply "$VFL_DISCORD_THREAD" - <<< "$line" >/dev/null 2>&1); }
   say "notified: $line"
 }
-set_status() { ITEMS_JSON="$ROOT/site/items.json" python3 "$ROOT/tools/items.py" status "$ITEM" "$1" "$2" >/dev/null 2>&1 || say "could not set #$ITEM $1"; }
+# Chat (page-level) deploys report into the Chat thread only; they never get a board ticket.
+case "$ITEM" in lead|chat) ITEM=lead; NOTICKET=1 ;; *) NOTICKET=0 ;; esac
+SUBJ=$(git -C "$SRC" log -1 --format=%s 2>/dev/null | sed -E 's/^Merge .*/latest changes/; s/^[a-z]+\([^)]*\): //' | cut -c1-90)
+WHAT=$([ "$ITEM" = lead ] && echo "\"$SUBJ\"" || echo "#$ITEM (\"$SUBJ\")")
+smoke_reason() { grep -h "SMOKE FAIL" "$LOG" 2>/dev/null | tail -1 | sed 's/^.*SMOKE FAIL: *//' | cut -c1-120; }
+set_status() { [ "$NOTICKET" = 1 ] && return 0; ITEMS_JSON="$ROOT/site/items.json" python3 "$ROOT/tools/items.py" status "$ITEM" "$1" "$2" >/dev/null 2>&1 || say "could not set #$ITEM $1"; }
 
 # ---- 1. lock (flock; holder written inside). The lock dies with its holder, and a holder can't outlive $MAX (watchdog).
 LOCK="$ROOT/state/deploy.lock"; exec 9<>"$LOCK"
@@ -69,8 +74,8 @@ trap 'say "terminated"; [ $PROMOTED = 1 ] && rollback "deploy timed out"; exit 4
 say "#$ITEM $COMMIT from $SRC (log $LOG)"
 
 # ---- 2. validate in isolation
-fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; set_status failed "fl-deploy: validation failed ($1). Log: $LOG"
-  notify "#$ITEM: fl-deploy validation failed for $COMMIT ($1); live page untouched."; exit 10; }
+fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; local why="$1" r; r=$(smoke_reason); [ -n "$r" ] && why="$why: $r"; set_status failed "Deploy failed validation: $why"
+  notify "Deploy of $WHAT failed validation: $why. Live page unchanged; fixing and retrying."; exit 10; }
 SCR=$(mktemp -d /tmp/fl-deploy.XXXXXX)
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 mkdir -p "$SCR/site" "$SCR/state" "$SCR/auth"
@@ -119,7 +124,7 @@ rollback() {
     if [ "$c" = 200 ] || { [ "$health_old" != 200 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${VFL_PORT}/")" = 200 ]; }; then ok=1; break; fi; sleep 2; done
   [ $ok = 1 ] && say "rollback healthy" || say "ROLLBACK NOT HEALTHY: check systemctl --user status $SVC"
   set_status failed "fl-deploy: rolled back $COMMIT ($why). Log: $LOG"
-  notify "#$ITEM: fl-deploy rolled back $COMMIT ($why); live page restored$([ $ok = 1 ] || echo ' but NOT healthy')."
+  notify "Deploy of $WHAT rolled back: $why$( r=$(smoke_reason); [ -n "$r" ] && echo " ($r)"). Live page restored$([ $ok = 1 ] || echo ' but NOT healthy'); fixing and retrying."
   PROMOTED=0
 }
 
@@ -156,5 +161,5 @@ timeout 120 env FL_PLAYWRIGHT_DIR="$PW_DIR" node "$HERE/fl-smoke.mjs" --base "$L
 PROMOTED=0
 printf '{"commit":"%s","sha":"%s","item":"%s","at":"%s","backup":"%s","log":"%s"}\n' "$COMMIT" "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" "$ITEM" "$(date -u +%FT%TZ)" "$BK" "$LOG" | tee "$ROOT/state/deployed.json" >> "$ROOT/state/deploys.jsonl"
 set_status in-review "fl-deploy: deployed $COMMIT to the live page"
-notify "#$ITEM: deployed $COMMIT to the live Feedback Loop page (validated, heartbeat + live smoke ok)."
+notify "Deployed $WHAT ($COMMIT) to the live page."
 say "DEPLOYED $COMMIT"
