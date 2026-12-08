@@ -32,7 +32,7 @@ test("publish as units, log in, gate, record actor, rate limit, logout", async (
     const r0 = await until(() => req("/").then((r) => r.status === 302 && r));
     assert.equal(r0.headers.get("location"), "/auth/login");
     for (const p of ["/items.json", "/feedback.json", "/api/events", "/api/config", "/api/me"]) assert.equal((await req(p)).status, p.startsWith("/api") ? 401 : 302, p);
-    assert.match(await (await req("/auth/login")).text(), /Frogg Feedback Loop[\s\S]*Test App review/);
+    assert.match(await (await req("/auth/login")).text(), /Frogg Feedback Loop[\s\S]*Sign in to Test App/);
     const login = (u, p, ip = "1.2.3.4") => req("/auth/login", { method: "POST", headers: { "cf-connecting-ip": ip, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username: u, password: p }) });
     assert.equal((await login("steve", "nope")).status, 401);
     const ok = await login("steve", "steve"); assert.equal(ok.status, 303);
