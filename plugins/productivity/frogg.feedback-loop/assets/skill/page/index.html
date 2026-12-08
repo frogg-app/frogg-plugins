@@ -283,15 +283,19 @@ main{padding-top:20px;display:flex;flex-direction:column;gap:12px}
 .vtabs button:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 body.vboard #expand{display:none}
 body.varch #list>.item:not(#ilead),body.varch #none,body.varch #chips,body.varch .tools,body.varch #board{display:none}
-#arch{max-width:1100px;margin:16px auto 40px;padding:0 20px;display:flex;flex-direction:column;gap:10px}
-.artop{display:flex;gap:10px;align-items:center}.artop .search{flex:1}.arn{color:var(--faint);font-size:12.5px;white-space:nowrap}
-.arow{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.arow>.arh{all:unset;box-sizing:border-box;width:100%;display:flex;gap:10px;align-items:center;padding:12px 16px;cursor:pointer}
-.arow>.arh:hover{background:var(--wash2)}.arow>.arh:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
-.arh .num{color:var(--faint);font-weight:700;font-size:13px}.arh .title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arh .meta{color:var(--faint);font-size:12px;white-space:nowrap}
-.arb{padding:4px 16px 16px;border-top:1px solid var(--line)}.arb .arbar{display:flex;gap:8px;justify-content:flex-end;margin:10px 0}
-.arb .athread{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-.arempty{color:var(--faint);text-align:center;padding:40px 0}
+#arch{margin:16px 0 40px;padding:0 28px;display:flex;flex-direction:column;gap:16px}
+.artop{display:flex;gap:12px;align-items:center}.artop .search{flex:1;max-width:560px}.arn{color:var(--faint);font-size:12.5px;white-space:nowrap}
+#arl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.ac{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);cursor:pointer;transition:border-color .15s,transform .15s;min-width:0}
+.ac:hover{border-color:var(--line2);transform:translateY(-1px)}.ac:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ac .th{aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)}
+.ac .th img{width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+.ac .am{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--faint);min-width:0}.ac .am .sp{flex:1}
+.ac .am .code{font-weight:700;color:var(--muted)}.ac .am .pill{font-size:10.5px;padding:1px 7px}
+.ac .at{font-weight:600;font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ac .af{display:flex;gap:8px;font-size:12px;color:var(--faint);margin-top:auto}.ac .af .ar{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.arcm .athread{display:flex;flex-direction:column;gap:8px}
+.arempty{grid-column:1/-1;color:var(--faint);text-align:center;padding:40px 0}
 body.vboard #list>.item:not(#ilead):not(.modal),body.vboard #none{display:none}
 body.vboard main#list{padding:0;gap:0}
 #board{display:grid;grid-template-columns:repeat(4,minmax(260px,1fr));gap:14px;padding-top:20px;align-items:start}
@@ -628,7 +632,7 @@ function applyFeedback(d,t){
 let hashDone=false;
 function redraw(){
   renderChips();renderList();lbSync();
-  if(!hashDone&&items.length){hashDone=true;const hm=/^#i(.+)$/.exec(location.hash);if(hm&&!items.some(x=>x.id===hm[1]))loadArch().then(()=>{if(arch.some(x=>x.id===hm[1])){archOpen.add(hm[1]);setView('archive');history.replaceState(null,'',location.pathname+location.search+'#i'+hm[1]);document.querySelector(`.arow[data-aid="${CSS.escape(hm[1])}"]`)?.scrollIntoView({block:'start'})}});if(location.hash&&!/^#(board|archive)$/.test(location.hash)){const el=document.querySelector(location.hash);if(el&&el.classList.contains('item')){manual[el.dataset.id]=true;renderList();el.scrollIntoView({block:'start'})}}}
+  if(!hashDone&&items.length){hashDone=true;const hm=/^#i(.+)$/.exec(location.hash);if(hm&&!items.some(x=>x.id===hm[1]))loadArch().then(()=>{if(arch.some(x=>x.id===hm[1])){setView('archive');history.replaceState(null,'',location.pathname+location.search+'#i'+hm[1]);archShow(hm[1])}});if(location.hash&&!/^#(board|archive)$/.test(location.hash)){const el=document.querySelector(location.hash);if(el&&el.classList.contains('item')){manual[el.dataset.id]=true;renderList();el.scrollIntoView({block:'start'})}}}
   tick();
 }
 async function poll(force){
@@ -815,7 +819,7 @@ let bsig='';
 function thumbOf(it){for(let i=it.renders.length-1;i>=0;i--){const r=it.renders[i],f=r.after||r.before;if(f)return imgUrl(f,it)}return''}
 const inReview=it=>it.status==='in-review'||((fb[it.id]||[]).slice(-1)[0]||{}).state==='in-review';
 function renderBoard(){
-  document.body.classList.toggle('vboard',view==='board');document.body.classList.toggle('varch',view==='archive');$('arch').hidden=view!=='archive';if(view==='archive')renderArch();$('board').hidden=view!=='board';$('expand').hidden=view!=='list';
+  document.body.classList.toggle('vboard',view==='board');document.body.classList.toggle('varch',view==='archive');$('arch').hidden=view!=='archive';if(view==='archive'){if(!archRaw&&!archLoading){archLoading=1;loadArch().finally(()=>archLoading=0)}renderArch()}$('board').hidden=view!=='board';$('expand').hidden=view!=='list';
   document.querySelectorAll('.vtabs button').forEach(b=>{const on=b.dataset.v===view;b.classList.toggle('sel',on);b.setAttribute('aria-selected',on)});
   if(modalId&&!items.some(x=>x.id===modalId))return bmClose();
   if(view!=='board'||drag&&drag.on)return;
@@ -825,20 +829,38 @@ function renderBoard(){
     return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tm1"><span>#${esc(it.id)}</span>${it.area?`<span>${esc(it.area)}</span>`:''}<span class="sp"></span>${agoSpan(it.updatedAt)}</span><span class="tt">${esc(it.title)}</span>${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 // Archive (#169): archive.json is loaded only when needed; archived tickets keep renders and threads
-let arch=[],archRaw='';const archOpen=new Set();
+let arch=[],archRaw='',archLoading=0;
 async function loadArch(){try{const t=await (await fetch('archive.json?t='+Date.now(),{cache:'no-store'})).text();if(t!==archRaw){archRaw=t;const d=JSON.parse(t);arch=(d.items||[]).map(x=>({...x,id:String(x.id),renders:Array.isArray(x.renders)?x.renders:[]}))}}catch{arch=[];archRaw=''}if(view==='archive')renderArch()}
+let archList=[],archCur=null,archRet=null;
 function renderArch(){const q=$('aq').value.trim().toLowerCase().replace(/^#/,'');
-  const l=arch.filter(it=>!q||it.id.includes(q)||String(it.title).toLowerCase().includes(q)||String(it.area||'').toLowerCase().includes(q)).sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)));
-  $('arn').textContent=`${l.length} of ${arch.length} archived`;
-  $('arl').innerHTML=l.length?l.map(it=>{const o=archOpen.has(it.id),th=chatOf(fb[it.id]||[]);
-    return`<div class="arow" data-aid="${esc(it.id)}" id="a${esc(it.id)}"><button type="button" class="arh" aria-expanded="${o}"><span class="num">#${esc(it.id)}</span><span class="title">${esc(it.title)}</span><span class="meta">${it.area?esc(it.area)+' · ':''}archived ${agoSpan(it.archivedAt)}</span></button>${o?`<div class="arb"><div class="arbar"><button type="button" class="fl-btn fl-secondary fl-sm" data-restore="${esc(it.id)}">Restore to board</button></div>${contentHTML(it)}${th.length?`<div class="athread">${th.map((m,i)=>msgHTML(m,th[i-1])).join('')}</div>`:''}</div>`:''}</div>`}).join(''):`<div class="arempty">${arch.length?'No archived tickets match.':'Nothing archived yet. Done tickets can be archived from the board.'}</div>`}
+  archList=arch.filter(it=>!q||it.id.includes(q)||String(it.title).toLowerCase().includes(q)||String(it.area||'').toLowerCase().includes(q)).sort((a,b)=>String(b.archivedAt).localeCompare(String(a.archivedAt)));
+  $('arn').textContent=`${archList.length} of ${arch.length} archived`;
+  $('arl').innerHTML=archList.length?archList.map(it=>{const t=thumbOf(it);
+    return`<button type="button" class="ac" data-aid="${esc(it.id)}">${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt=""></span>`:''}<span class="am"><span class="code">#${esc(it.id)}</span><span class="sp"></span><span class="pill s-${esc(it.status)}">${LABEL[it.status]||esc(it.status)}</span></span><span class="at">${esc(it.title)}</span><span class="af">${it.area?`<span class="ar">${esc(it.area)}</span><span>·</span>`:''}<span>archived ${agoSpan(it.archivedAt)}</span></span></button>`}).join(''):`<div class="arempty">${arch.length?'No archived tickets match.':'Nothing archived yet. Done tickets can be archived from the board.'}</div>`;
+  if(archCur)archShow(archCur)}
+// Archived ticket opens in the same large modal as the Board (read-only, plus Restore)
+function archShow(id){const it=arch.find(x=>x.id===id);if(!it)return archClose();if(!archCur)archRet=document.activeElement;archCur=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');
+  let el=$('arcm');if(!el){el=document.createElement('div');el.id='arcm';el.className='item modal open arcm';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');document.body.append(el)}
+  const k=archList.findIndex(x=>x.id===id),th=chatOf(fb[id]||[]);el.dataset.id=id;
+  el.innerHTML=`<div class="bmbar"><span class="bmpos">${k>=0?`${k+1} of ${archList.length} · `:''}Archived ${agoSpan(it.archivedAt)}</span><span class="sp"></span><button type="button" class="fl-btn fl-secondary fl-sm" data-restore="${esc(id)}">Restore to board</button><span class="bmnav"><button type="button" class="fl-btn fl-icon fl-sm" data-am="-1" aria-label="Previous ticket" title="Previous (↑/←)">↑</button><button type="button" class="fl-btn fl-icon fl-sm" data-am="1" aria-label="Next ticket" title="Next (↓/→)">↓</button></span><button type="button" class="fl-btn fl-icon fl-sm bmx" aria-label="Close" title="Close (Esc)">✕</button></div><div class="head">${headHTML(it).replace(/<span class="fl-btn[^"]*"[^>]*data-archive[^>]*>Archive<\/span>/,'')}</div><div class="body"><div class="content">${contentHTML(it)}</div>${th.length?`<div class="fb"><div class="thread athread">${th.map((m,i)=>msgHTML(m,th[i-1])).join('')}</div></div>`:''}</div>`;
+  el.querySelector('.bmx').focus({preventScroll:true})}
+function archClose(){if(!archCur)return;const id=archCur;archCur=null;$('arcm')?.remove();if(!modalId){$('bmBack').hidden=true;document.body.classList.remove('bm-open')}
+  (document.querySelector(`.ac[data-aid="${CSS.escape(id)}"]`)||archRet)?.focus?.()}
+function archStep(d){if(!archList.length)return;const k=archList.findIndex(x=>x.id===archCur);archShow(archList[(k<0?0:k+d+archList.length)%archList.length].id)}
+document.addEventListener('click',e=>{const m=e.target.closest('#arcm');if(!m)return;
+  if(e.target.closest('.bmx')){archClose();return}const n=e.target.closest('[data-am]');if(n){archStep(+n.dataset.am);return}
+  const r=e.target.closest('[data-restore]');if(r){r.disabled=true;const id=r.dataset.restore;archClose();archCall(`api/items/${encodeURIComponent(id)}/restore`,'restore #'+id)}});
+$('bmBack').addEventListener('click',archClose);
+window.addEventListener('keydown',e=>{if(!archCur||lb.classList.contains('on'))return;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();archClose();return}
+  const t=e.target;if(t&&(t.matches('input,textarea,select,[contenteditable]')||t.isContentEditable)||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();archStep(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();archStep(-1)}},true);
 async function archCall(url,label){try{const r=await fetch(url,{method:'POST'});if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||('Error '+r.status))}}catch(e){toastErr(`Could not ${label}: ${e.message}`)}rawI='';await loadArch();poll(true)}
 $('aq').addEventListener('input',renderArch);
-$('arl').addEventListener('click',e=>{const r=e.target.closest('[data-restore]');if(r){r.disabled=true;archCall(`api/items/${encodeURIComponent(r.dataset.restore)}/restore`,'restore #'+r.dataset.restore);return}
-  const h=e.target.closest('.arh');if(h){const id=h.parentNode.dataset.aid;archOpen.has(id)?archOpen.delete(id):archOpen.add(id);renderArch()}});
+$('arl').addEventListener('click',e=>{const c=e.target.closest('.ac');if(c)archShow(c.dataset.aid)});
 document.addEventListener('click',async e=>{const a=e.target.closest('[data-archive]');if(a){e.stopPropagation();const id=a.dataset.archive;a.setAttribute('aria-disabled','true');if(modalId===id)bmClose();archCall(`api/items/${encodeURIComponent(id)}/archive`,'archive #'+id);return}
   const all=e.target.closest('[data-archall]');if(all){e.stopPropagation();const n=items.filter(x=>x.status==='done'||x.status==='no-ui').length;if(await confirmBox(`Archive all ${n} done tickets? They leave the board and stay searchable under Archive.`,'Archive all'))archCall('api/archive-done','archive done tickets')}},true);
-function setView(v){view=v;if(v!=='archive')save('view',v);else loadArch();history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
+function setView(v){if(v!=='archive')archClose();view=v;if(v!=='archive')save('view',v);else loadArch();history.replaceState(null,'',location.pathname+location.search+(v==='board'?'#board':v==='archive'?'#archive':''));if(v!=='board'&&modalId)bmClose();bsig='';renderList()}
 let bmRet=null;
 function bmOpen(id){if(!items.some(x=>x.id===id))return;if(!modalId)bmRet=document.activeElement;modalId=id;$('bmBack').hidden=false;document.body.classList.add('bm-open');renderList();
   const el=$('i'+id);if(!el)return;bmDecorate(el);el.querySelector('.bmbar .bmx').focus({preventScroll:true});pinBottom(el)}
