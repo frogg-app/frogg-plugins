@@ -645,7 +645,8 @@ function applyItems(d,t){
   if(t===rawI)return;rawI=t;
   const arr=Array.isArray(d)?d:(d.items||[]);
   if(!Array.isArray(d))setBrand(d.appName,d.subtitle!=null?d.subtitle:d.title);
-  items=arr.filter(x=>x&&x.id!=null).map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
+  // 'lead' is the chat panel's id (#ilead); an item by that name (e.g. a deploy note for it) would collide with it
+  items=arr.filter(x=>x&&x.id!=null&&String(x.id)!=='lead').map(x=>({...x,id:String(x.id),status:norm(x.status),renders:Array.isArray(x.renders)?x.renders:[]}));
   redraw();
 }
 let act={},rawA='';const actOpen=new Set();
