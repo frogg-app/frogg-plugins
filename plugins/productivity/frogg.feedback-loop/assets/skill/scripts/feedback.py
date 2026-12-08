@@ -84,7 +84,7 @@ with open(F + '.lock', 'a') as lk:
             pass
         elif a[1] == 'waiting':
             if not (msgs and msgs[-1].get('status') == 'waiting'):
-                msgs.append({'role': 'agent', 'author': 'status', 'status': 'waiting', 'text': 'Waiting on reviewer', 'at': t})
+                msgs.append({'role': 'agent', 'author': 'status', 'status': 'waiting', 'text': 'Waiting on you: approve or request changes', 'at': t})
         elif a[1] == 'in-review':
             msgs.append({'role': 'agent', 'author': 'status', 'status': 'in-review', 'text': 'In review' + (': ' + a[2] if len(a) > 2 and a[2] else ''), 'at': t})
         elif a[1] == 'addressed':
