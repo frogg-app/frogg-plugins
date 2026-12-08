@@ -5,13 +5,15 @@
 # The only supported way to change the live page's site/ or tools/. Run the INSTALLED copy (@VFL_ROOT@/tools/fl-deploy.sh),
 # never one from a worktree. Never restarts review-page-tunnel.
 set -uo pipefail
+# Promotion rewrites tools/fl-deploy.sh while it runs, and bash reads a script as it goes; run from a private copy.
+if [ -z "${FL_DEPLOY_SELF:-}" ]; then c=$(mktemp /tmp/fl-deploy-self.XXXXXX); cp "$0" "$c"; FL_DEPLOY_SELF="$(cd "$(dirname "$0")" && pwd)" exec bash "$c" "$@"; fi
 ITEM="" SRC="" ENVF="" MIGRATES=0 VALIDATE_ONLY=0 ALLOW_DIRTY=0
 while [ $# -gt 0 ]; do case "$1" in
   --item) ITEM="$2"; shift 2 ;; --src) SRC="$2"; shift 2 ;; --env) ENVF="$2"; shift 2 ;;
   --migrates-data) MIGRATES=1; shift ;; --validate-only) VALIDATE_ONLY=1; shift ;; --allow-dirty) ALLOW_DIRTY=1; shift ;;
   *) echo "unknown option $1" >&2; exit 2 ;; esac; done
 [ -n "$ITEM" ] || { echo "usage: $0 --item <id> [--src <plugin dir>] [--env <vfl.env>] [--migrates-data] [--validate-only]" >&2; exit 2; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$FL_DEPLOY_SELF"; rm -f "$0"
 ROOT="${VFL_ROOT_OVERRIDE:-@VFL_ROOT@}"; [ -n "$ENVF" ] || ENVF="$ROOT/vfl.env"
 [ -f "$ENVF" ] || { echo "no env file $ENVF" >&2; exit 2; }
 if [ -z "$SRC" ]; then top=$(git rev-parse --show-toplevel 2>/dev/null) && SRC="$top/plugins/productivity/frogg.feedback-loop"; fi
@@ -36,7 +38,7 @@ notify() {
   fid=$(python3 -c 'import json,sys
 fb=[f for f in json.load(open(sys.argv[1])).get("feedback",[]) if str(f.get("itemId"))==sys.argv[2]]
 print(fb[-1]["id"] if fb else "")' "$ROOT/site/feedback.json" "$ITEM" 2>/dev/null)
-  [ -n "$fid" ] && FEEDBACK_JSON="$ROOT/site/feedback.json" python3 "$ROOT/tools/feedback.py" msg "$fid" agent "fl-deploy" "$line" >/dev/null 2>&1
+  [ -n "$fid" ] && FEEDBACK_JSON="$ROOT/site/feedback.json" python3 "$ROOT/tools/feedback.py" msg "$fid" agent "Page updates" "$line" >/dev/null 2>&1
   [ "${FL_DEPLOY_NO_DISCORD:-0}" = 1 ] || { [ -n "${VFL_DISCORD_REPO:-}" ] && [ -n "${VFL_DISCORD_THREAD:-}" ] && \
     (cd "$VFL_DISCORD_REPO" && node scripts/discord/discord.mjs reply "$VFL_DISCORD_THREAD" - <<< "$line" >/dev/null 2>&1); }
   say "notified: $line"
@@ -44,16 +46,30 @@ print(fb[-1]["id"] if fb else "")' "$ROOT/site/feedback.json" "$ITEM" 2>/dev/nul
 # Chat (page-level) deploys report into the Chat thread only; they never get a board ticket.
 case "$ITEM" in lead|chat) ITEM=lead; NOTICKET=1 ;; *) NOTICKET=0 ;; esac
 SUBJ=$(git -C "$SRC" log -1 --format=%s 2>/dev/null | sed -E 's/^Merge .*/latest changes/; s/^[a-z]+\([^)]*\): //' | cut -c1-90)
-WHAT=$([ "$ITEM" = lead ] && echo "\"$SUBJ\"" || echo "#$ITEM (\"$SUBJ\")")
+WHAT=$([ "$ITEM" = lead ] && echo "Chat" || echo "#$ITEM")   # user-facing: "Update for #167 is live"
+SUBJ_L=$(echo "$SUBJ" | sed -E 's/ \(#[0-9]+\)//g; s/^./\L&/')
 smoke_reason() { grep -h "SMOKE FAIL" "$LOG" 2>/dev/null | tail -1 | sed 's/^.*SMOKE FAIL: *//' | cut -c1-120; }
+block() { release; set_status blocked "Page update failed checks: $1"; local t=""; [ "$NOTICKET" = 1 ] || t=", and the ticket moved to Blocked"
+  notify "Update for $WHAT failed checks: $1. The live page is unchanged$t."; }
 set_status() { [ "$NOTICKET" = 1 ] && return 0; ITEMS_JSON="$ROOT/site/items.json" python3 "$ROOT/tools/items.py" status "$ITEM" "$1" "$2" >/dev/null 2>&1 || say "could not set #$ITEM $1"; }
 
 # ---- 1. lock (flock; holder written inside). The lock dies with its holder, and a holder can't outlive $MAX (watchdog).
-LOCK="$ROOT/state/deploy.lock"; exec 9<>"$LOCK"
-if ! flock -n 9; then
-  say "queued behind: $(tr -d '\n' < "$LOCK")"
-  flock -w "$WAIT" 9 || { say "lock wait timed out after ${WAIT}s"; exit 3; }
-fi
+# FIFO: each run takes a ticket in state/deploy-queue (named by arrival time); only the oldest live ticket may take the
+# lock, so deploys go in arrival order. A failed deploy releases at once; re-running it queues it again at the back.
+LOCK="$ROOT/state/deploy.lock"; exec 9<>"$LOCK"; Q="$ROOT/state/deploy-queue"; mkdir -p "$Q"
+TICKET="$Q/$(date +%s%N)-$$"; printf '%s %s %s\n' "$ITEM" "$COMMIT" "${FB_AUTHOR:-${USER:-?}}" > "$TICKET"
+HELD=0; release() { [ "$HELD" = 1 ] || return 0; HELD=0; : > "$LOCK"; flock -u 9; }
+trap 'rm -f "$TICKET"' EXIT
+qhead() { local t; for t in $(ls "$Q" | sort); do kill -0 "${t##*-}" 2>/dev/null && { echo "$t"; return; }; rm -f "$Q/$t"; done; }
+t0=$(date +%s) shown=""
+while :; do
+  h=$(qhead); if [ "$h" = "$(basename "$TICKET")" ] && flock -n 9; then break; fi
+  pos=$(ls "$Q" | sort | grep -n "$(basename "$TICKET")" | cut -d: -f1)
+  [ "$shown" = "$pos" ] || { say "queued at position $pos; ahead: $(cat "$Q/$h" 2>/dev/null) $(tr -d '\n' < "$LOCK")"; shown=$pos; }
+  [ $(( $(date +%s) - t0 )) -lt "$WAIT" ] || { say "queue wait timed out after ${WAIT}s"; exit 3; }
+  sleep 2
+done
+rm -f "$TICKET"; HELD=1
 printf '{"holder":"%s","pid":%d,"item":"%s","commit":"%s","at":"%s","staleAfterS":%d}\n' "${FB_AUTHOR:-${USER:-?}}" $$ "$ITEM" "$COMMIT" "$(date -u +%FT%TZ)" "$MAX" > "$LOCK"
 SCR="" SPID="" PROMOTED=0 BK="" WORKER_RESTART=0
 # ---- 1b. never go backwards: the source must contain what is live now (checked under the lock, so it sees the
@@ -62,20 +78,30 @@ LIVE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("s
 if [ -n "$LIVE" ] && [ "$LIVE" != unknown ] && [ "${FL_ALLOW_OLDER:-0}" != 1 ]; then
   git -C "$SRC" cat-file -e "$LIVE^{commit}" 2>/dev/null || git -C "$SRC" fetch -q origin 2>/dev/null
   if ! git -C "$SRC" merge-base --is-ancestor "$LIVE" HEAD 2>/dev/null; then
-    say "REFUSED: live is $LIVE (#$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("item","?"))' "$ROOT/state/deployed.json")), which $COMMIT does not contain. Rebase onto main first: git fetch origin && git merge origin/main (or rebase), re-test, commit, then run fl-deploy again."
-    : > "$LOCK"; flock -u 9; exit 4
+    release; say "REFUSED: live is $LIVE (#$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("item","?"))' "$ROOT/state/deployed.json")), which $COMMIT does not contain. Rebase onto main first: git fetch origin && git merge origin/main (or rebase), re-test, commit, then run fl-deploy again."
+     exit 4
   fi
 fi
-cleanup() { [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; [ -n "$SCR" ] && [ "${FL_KEEP_SCRATCH:-0}" != 1 ] && rm -rf "$SCR"; : > "$LOCK"; flock -u 9; }
+# ---- 1c. merge first, then promote: a real deploy ships only commits already on origin/main, so live never runs code
+# main lacks (an unmerged live build makes the guard above refuse every main-based deploy).
+if [ "$VALIDATE_ONLY" != 1 ] && [ "${FL_ALLOW_UNMERGED:-0}" != 1 ]; then
+  git -C "$SRC" fetch -q origin main 2>/dev/null
+  if ! git -C "$SRC" merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    release; say "REFUSED: $COMMIT is not on origin/main. Pass --validate-only first, then merge your branch into main and push ([skip ci]), then deploy that commit."
+    exit 5
+  fi
+fi
+cleanup() { [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; [ -n "$SCR" ] && [ "${FL_KEEP_SCRATCH:-0}" != 1 ] && rm -rf "$SCR"; release; }
 trap cleanup EXIT
 ( trap 'kill $s; exit 0' TERM; sleep "$MAX" & s=$!; wait $s; kill -TERM $$ ) </dev/null >/dev/null 2>&1 & WD=$!
 trap 'kill $WD 2>/dev/null; cleanup' EXIT
 trap 'say "terminated"; [ $PROMOTED = 1 ] && rollback "deploy timed out"; exit 4' TERM INT
 say "#$ITEM $COMMIT from $SRC (log $LOG)"
+[ "$VALIDATE_ONLY" = 1 ] || notify "Updating the page with $([ "$ITEM" = lead ] && echo "Chat" || echo "#$ITEM") $SUBJ_L…"
 
 # ---- 2. validate in isolation
-fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; local why="$1" r; r=$(smoke_reason); [ -n "$r" ] && why="$why: $r"; set_status failed "Deploy failed validation: $why"
-  notify "Deploy of $WHAT failed validation: $why. Live page unchanged; fixing and retrying."; exit 10; }
+fail_validation() { say "VALIDATION FAILED: $1"; [ "$VALIDATE_ONLY" = 1 ] && exit 10; local why="$1" r; r=$(smoke_reason); [ -n "$r" ] && why="$why: $r"
+  [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; SPID=""; block "$why"; exit 10; }
 SCR=$(mktemp -d /tmp/fl-deploy.XXXXXX)
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 mkdir -p "$SCR/site" "$SCR/state" "$SCR/auth"
@@ -123,9 +149,8 @@ rollback() {
   local ok=0; for _ in $(seq 30); do c=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${VFL_PORT}/api/health")
     if [ "$c" = 200 ] || { [ "$health_old" != 200 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${VFL_PORT}/")" = 200 ]; }; then ok=1; break; fi; sleep 2; done
   [ $ok = 1 ] && say "rollback healthy" || say "ROLLBACK NOT HEALTHY: check systemctl --user status $SVC"
-  set_status failed "fl-deploy: rolled back $COMMIT ($why). Log: $LOG"
-  notify "Deploy of $WHAT rolled back: $why$( r=$(smoke_reason); [ -n "$r" ] && echo " ($r)"). Live page restored$([ $ok = 1 ] || echo ' but NOT healthy'); fixing and retrying."
-  PROMOTED=0
+  PROMOTED=0; [ $ok = 1 ] || say "WARNING: live page NOT healthy after rollback"
+  block "$why$( r=$(smoke_reason); [ -n "$r" ] && echo " ($r)")"
 }
 
 # ---- 4. promote
@@ -160,6 +185,7 @@ timeout 120 env FL_PLAYWRIGHT_DIR="$PW_DIR" node "$HERE/fl-smoke.mjs" --base "$L
 # ---- 6. success
 PROMOTED=0
 printf '{"commit":"%s","sha":"%s","item":"%s","at":"%s","backup":"%s","log":"%s"}\n' "$COMMIT" "$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" "$ITEM" "$(date -u +%FT%TZ)" "$BK" "$LOG" | tee "$ROOT/state/deployed.json" >> "$ROOT/state/deploys.jsonl"
-set_status in-review "fl-deploy: deployed $COMMIT to the live page"
-notify "Deployed $WHAT ($COMMIT) to the live page."
+release
+set_status in-review "Update is live ($COMMIT)"
+notify "Update for $WHAT is live."
 say "DEPLOYED $COMMIT"

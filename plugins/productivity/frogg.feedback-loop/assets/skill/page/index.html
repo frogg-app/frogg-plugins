@@ -578,14 +578,14 @@ function actionHTML(m){const a=m.action,st=a.state;
   return`<div class="mrow"><span class="av" title="${esc(agentName(m))}">${esc(initials(agentName(m)))}</span><div class="acard s-${esc(st)}"><div class="acth"><span class="ak">Action</span><b>${esc(a.title)}</b></div>${a.details?`<div class="acd">${md(a.details)}</div>`:''}${a.items&&a.items.length?`<div class="aci">${a.items.map(i=>'#'+esc(i)).join(' ')}</div>`:''}
   ${st==='proposed'?`<div class="acb"><button type="button" class="fl-btn fl-primary fl-sm ac-ok" data-aid="${esc(a.id)}">Confirm</button><button type="button" class="fl-btn fl-secondary fl-sm ac-no" data-aid="${esc(a.id)}">Cancel</button></div>`:`<div class="acs">${st==='confirmed'?'✓ Confirmed':'✕ Cancelled'} ${agoSpan(a.decidedAt)}</div>`}</div></div>`}
 // pipeline notices (fl-deploy etc.) are system lines, never agent bubbles; old '#lead: fl-deploy …' wording is rewritten
-const PIPE=/^(fl-deploy|deploy|pipeline|system)$/i;
+const PIPE=/^(fl-deploy|deploy|page updates|pipeline|system)$/i;
 function pipeText(t){t=String(t||'').replace(/^#lead:\s*/i,'').replace(/^#(\d+):\s*/,'#$1 · ');
   return t.replace(/fl-deploy validation failed for (\S+) \(([^)]*)\); live page untouched\.?/i,(_,c,w)=>`Deploy of ${c} failed ${/smoke/i.test(w)?'smoke checks':w}, live page unchanged`)
     .replace(/fl-deploy rolled back (\S+) \(([^)]*)\); live page restored/i,(_,c,w)=>`Deploy of ${c} rolled back (${w}), live page restored`)
     .replace(/deployed (\S+) to the live Feedback Loop page \([^)]*\)\.?/i,'Deployed $1 to the live page')}
 function msgHTML(m,prev){
   if(m.action)return actionHTML(m);
-  if(PIPE.test(m.author||'')||m.origin==='system'&&m.author!=='status'){const t=pipeText(m.text),c=/fail|rolled back|refused/i.test(t)?'f-failed':/^deployed/i.test(t)?'f-addressed':'f-new';
+  if(PIPE.test(m.author||'')||m.origin==='system'&&m.author!=='status'){const t=pipeText(m.text),c=/fail|rolled back|refused/i.test(t)?'f-failed':/^deployed|is live\.?$/i.test(t)?'f-addressed':'f-new';
     return`<div class="sysc ${c} ${t.length>60?'long':''}" title="${esc(t)}"><span class="tx">${esc(t)}</span><span class="tm">${agoSpan(m.at)}</span></div>`}
   if(m.decision)return`<div class="sysc ${m.decision.state==='confirmed'?'f-addressed':'f-failed'}"><span class="tx">${esc(m.text)}</span><span class="tm">${agoSpan(m.at)}</span></div>`;
   if(m.author==='status'){const c=m.status==='moved'?'f-in-review':m.status==='addressed'?'f-addressed':m.status==='failed'?'f-failed':m.status==='in-progress'?'f-in-progress':m.status==='waiting'?'f-waiting':m.status==='in-review'?'f-in-review':m.status==='changes'?'f-in-progress':'f-new';

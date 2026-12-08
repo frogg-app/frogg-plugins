@@ -40,13 +40,15 @@ systemctl --user enable --now review-page review-page-feedback review-page-tunne
 
 `tools/fl-deploy.sh --item <N> --src <plugin dir>` is the only way to change a live page's `site/` or `tools/`. Run the installed copy, from a committed worktree.
 
-1. Lock: `flock` on `state/deploy.lock` (holder, item, commit inside). Others print "queued behind ..." and wait. A holder can't outlive `FL_DEPLOY_MAX` (watchdog), so the lock never goes stale.
+0. The script re-execs from a private copy (promotion rewrites `tools/fl-deploy.sh` mid-run).
+1. Queue + lock: a FIFO ticket in `state/deploy-queue/` (arrival order; dead holders pruned), then `flock` on `state/deploy.lock`. A holder can't outlive `FL_DEPLOY_MAX` (watchdog). Any failure releases the lock at once; a retried deploy rejoins at the back.
+1b. Guards, under the lock: the source must contain the live commit (`state/deployed.json` `sha`; exit 4 "Rebase onto main first"; `FL_ALLOW_OLDER=1` escape), and a real deploy must already be on `origin/main` (exit 5; merge first, then promote; `FL_ALLOW_UNMERGED=1` escape). So live never runs code main lacks.
 2. Validate: installs the build into a scratch root on a free port with a copy of live `site/`, GitHub sync, activity polling and agent cancel mocked, no worker. Syntax-checks every tool, then `tools/fl-smoke.mjs --full`: sign-in, List, Board, modal, drag, lightbox, Chat send, `/api/health`, no console errors.
 3. Backup: `tools/` (minus `node_modules`, worker state) and `site/index.html`, `tokens.css` to `backups/<ts>-<item>/`, keeping the last 5. With `--migrates-data` it also snapshots and, on rollback, restores `items.json`, `feedback.json`, `activity.json`.
 4. Promote: `install.sh --page`, writes `tools/BUILD.json`, restarts `review-page`, plus `review-page-feedback` if worker-side tools changed. Never the tunnel.
 5. Heartbeat: `GET /api/health` (unauthenticated: commit, uptime, data readable, worker heartbeat age) must report the new commit locally and through the tunnel within 60 s, then `fl-smoke.mjs --live` (sign-in page, main page with a minted session, no console errors).
-6. Rollback on any failure: restore the backup, restart, re-check health, mark the item failed. On success: `state/deployed.json`, `state/deploys.jsonl`, item moves to Review.
-7. One plain line to the item's chat and the Discord thread per outcome. Logs: `state/deploys/<ts>-<item>.log`.
+6. Rollback on any failure: restore the backup, restart, re-check health. Any failure (validation or rollback) moves the item to Blocked with the reason; live is never left on a failed build. On success: `state/deployed.json`, `state/deploys.jsonl`, item moves to Review.
+7. Plain-words notices to the item's chat (author "Page updates", rendered as a status line, not a bubble) and the Discord thread: "Updating the page with #N <change>…", "Update for #N is live.", "Update for #N failed checks: <reason>. The live page is unchanged, and the ticket moved to Blocked." Never show "fl-deploy" to users. Logs: `state/deploys/<ts>-<item>.log`.
 
 `--validate-only` runs steps 1-2 and never writes to the live page. Workers on `project:feedback-loop` items ship this way (conventions rule 11); all other workers never touch the page.
 
