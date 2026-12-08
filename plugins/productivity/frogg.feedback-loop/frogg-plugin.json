@@ -1,0 +1,51 @@
+{
+  "id": "frogg.feedback-loop",
+  "name": "Feedback Loop",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Publishes before/after review pages with a per-item feedback chat and an agent per thread. Optional sign-in gating through Frogg's auth broker: allowed reviewers sign in with Google, Apple, GitHub or Microsoft.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "process.spawn", "settings.store", "ui.contribute", "rpc"],
+  "contributes": {
+    "commands": [
+      { "id": "fl.restart", "title": "Feedback Loop: restart pages", "description": "Reinstall the page tools and restart every published page" },
+      { "id": "fl.stop", "title": "Feedback Loop: stop pages" },
+      { "id": "fl.enrol", "title": "Feedback Loop: sign in to add me", "description": "A one-time sign-in link that adds your account to the allowed list" }
+    ],
+    "panels": [
+      { "id": "fl", "title": "Feedback Loop", "kind": "markdown" },
+      { "id": "fl-publish", "title": "Feedback Loop: publish a page", "kind": "form" }
+    ],
+    "settings": [
+      {
+        "key": "gating",
+        "title": "Require sign-in on published pages",
+        "type": "boolean",
+        "default": false,
+        "description": "Visitors sign in with Google, Apple, GitHub or Microsoft. Only allowed accounts can view, comment, confirm or approve. Off keeps the old passphrase behaviour."
+      },
+      {
+        "key": "allowedEmails",
+        "title": "Allowed accounts",
+        "type": "string",
+        "description": "Comma-separated emails. Or open the Feedback Loop panel and use \"Sign in to add me\"."
+      },
+      {
+        "key": "brokerUrl",
+        "title": "Auth broker",
+        "type": "string",
+        "default": "https://auth.frogg.app",
+        "description": "Frogg's sign-in broker. Change only for a self-hosted broker."
+      },
+      {
+        "key": "brokerPublicKey",
+        "title": "Broker public key",
+        "type": "string",
+        "description": "Ed25519 key from <broker>/pubkey. Leave empty to use the built-in Frogg key."
+      }
+    ]
+  }
+}
