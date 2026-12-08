@@ -157,6 +157,17 @@ http.createServer((req, res) => {
     });
     return;
   }
+  // Archive (#169): done tickets move to archive.json; restore moves them back
+  const ar = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/(archive|restore)$/) || (u === "/api/archive-done" ? [u, "all", "archive-done"] : null);
+  if (ar && req.method === "POST") {
+    const ip = clientIp(req);
+    if (limited("post:" + ip, 20, 60e3)) return send(res, 429, { error: "Too many requests." });
+    execFile("python3", [path.join(TOOLS, "items.py"), ar[2], ar[1]], { timeout: 10000, env: { ...process.env, FB_ACTOR: "reviewer", FB_ACTOR_EMAIL: who || "", ITEMS_JSON: path.join(ROOT, "items.json") } }, (err, out, eo) => {
+      if (err) return send(res, err.code === 2 ? 404 : 500, { error: String(eo || "Could not save.").trim().slice(0, 200) });
+      log(ar[2], ar[1], ip); send(res, 200, { ok: true, ...(() => { try { return JSON.parse(out) } catch { return {} } })() }); push("items.json");
+    });
+    return;
+  }
   const mv = u.match(/^\/api\/items\/([A-Za-z0-9_-]{1,20})\/move$/);
   if (mv && req.method === "POST") { // Board drag/drop, the modal status menu and header Approve. Agents own In progress: no moves into it.
     const ip = clientIp(req);
@@ -256,4 +267,7 @@ function ghSync() {
     try { const r = JSON.parse(out); if (r.added.length || r.updated.length) { log("gh sync", out.trim()); push("items.json") } } catch {}
   });
 }
+// Optional auto-archive: done tickets untouched for VFL_ARCHIVE_DAYS days leave the board
+const ARCHIVE_DAYS = +(process.env.VFL_ARCHIVE_DAYS || 0);
+if (ARCHIVE_DAYS > 0) { const autoArchive = () => execFile("python3", [path.join(TOOLS, "items.py"), "archive-done", String(ARCHIVE_DAYS)], { timeout: 20000, env: { ...process.env, FB_ACTOR: "auto-archive", ITEMS_JSON: path.join(ROOT, "items.json") } }, (err, out) => { if (!err && !/\[\]/.test(out)) { log("auto-archive", out.trim()); push("items.json") } }); setTimeout(autoArchive, 15e3).unref(); setInterval(autoArchive, 3600e3).unref() }
 if (process.env.VFL_GH_SYNC !== "0") { setTimeout(ghSync, 5000).unref(); setInterval(ghSync, GH_EVERY).unref() }

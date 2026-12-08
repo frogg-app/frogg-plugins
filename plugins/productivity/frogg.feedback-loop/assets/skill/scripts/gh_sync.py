@@ -44,11 +44,14 @@ with open(F + '.lock', 'a') as lk:
     ids = [int(x['id']) for x in items if str(x.get('id', '')).isdigit()]
     lo = int(os.environ.get('VFL_GH_MIN') or (min(ids) if ids else 1))
     have = {str(x['id']): x for x in items}
+    try: archived = {str(x['id']) for x in json.load(open(os.path.join(os.path.dirname(F), 'archive.json'))).get('items', [])}
+    except Exception: archived = set()
     added, updated = [], []
     for num, i in sorted(issues.items()):
         if num < lo: continue
         labels = [l['name'] for l in i.get('labels', [])]
         gh = {'number': num, 'url': i['url'], 'state': i['state'].lower(), 'labels': labels, 'updatedAt': i.get('updatedAt')}
+        if str(num) in archived: continue  # archived tickets stay archived
         it = have.get(str(num))
         if it:
             old = (it.get('title'), json.dumps(it.get('github'), sort_keys=True), it.get('body'))

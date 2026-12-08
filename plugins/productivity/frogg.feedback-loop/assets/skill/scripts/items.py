@@ -7,6 +7,8 @@
   items.py upsert <id> '<json>'           (merge title|area|notes|body|attachments|source|github|status; creates the item)
   items.py agent <id> <start|review|end>   (feedback.py calls this: start -> iterating (remembers prevStatus), review -> in-review, end -> prevStatus)
   items.py order <id> <number>             (Board position within its column; does not touch updatedAt)
+  items.py archive <id> | restore <id>     (moves the item between items.json and archive.json)
+  items.py archive-done [days]             (archives every done/no-ui item; with days, only those untouched that long)
 Statuses: todo is reviewer-set (Board 'To do'); see SKILL.md for the Board column mapping.
 """
 import json, os, sys, fcntl, datetime, tempfile
@@ -14,13 +16,42 @@ F = os.environ.get('ITEMS_JSON', '@VFL_ROOT@/site/items.json')
 ST = {'todo', 'pending', 'rendering', 'done', 'no-ui', 'failed', 'iterating', 'in-review', 'open', 'closed'}
 def die(m): print(m, file=sys.stderr); sys.exit(2)
 a = sys.argv[1:]
+if a[:1] == ['archive-done'] and len(a) == 1: a.append('all')
 if len(a) < 2: die(__doc__)
 cmd, iid = a[0], str(a[1]).lstrip('#')
 now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
+A = os.path.join(os.path.dirname(F), 'archive.json')
+def write(path, d):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.items.', suffix='.tmp')
+    with os.fdopen(fd, 'w') as f: json.dump(d, f, indent=1, ensure_ascii=False); f.write('\n')
+    os.chmod(tmp, 0o644); os.replace(tmp, path)
 with open(F + '.lock', 'a') as lk:
     fcntl.flock(lk, fcntl.LOCK_EX)
     d = json.load(open(F)) if os.path.exists(F) else {'items': []}
     items = d if isinstance(d, list) else d.setdefault('items', [])
+    if cmd in ('archive', 'restore', 'archive-done'):
+        ad = json.load(open(A)) if os.path.exists(A) else {'items': []}
+        arch = ad.setdefault('items', [])
+        by = os.environ.get('FB_ACTOR_EMAIL') or os.environ.get('FB_ACTOR') or 'agent'
+        if cmd == 'restore':
+            it = next((x for x in arch if str(x.get('id')) == iid), None)
+            if it is None: die(f'#{iid} is not archived')
+            arch.remove(it); it.pop('archivedAt', None); it.pop('archivedBy', None); it['updatedAt'] = now
+            items.append(it); items.sort(key=lambda x: int(x['id']) if str(x['id']).isdigit() else 1e9); moved = [iid]
+        else:
+            if cmd == 'archive':
+                pick = [x for x in items if str(x.get('id')) == iid]
+                if not pick: die(f'no item #{iid}')
+            else:
+                days = float(a[1]) if a[1] not in ('-', 'all', '0') else 0
+                cut = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).isoformat(timespec='seconds').replace('+00:00', 'Z')
+                pick = [x for x in items if x.get('status') in ('done', 'no-ui') and (not days or str(x.get('updatedAt', '')) <= cut)]
+            for it in pick:
+                items.remove(it); it['archivedAt'] = now; it['archivedBy'] = by
+                arch[:] = [x for x in arch if str(x.get('id')) != str(it['id'])] + [it]
+            moved = [str(x['id']) for x in pick]
+        if moved: write(A, ad); write(F, d)
+        print(json.dumps({cmd: moved})); sys.exit(0)
     it = next((x for x in items if str(x.get('id')) == iid), None)
     if it is None:
         it = {'id': iid, 'title': iid, 'area': '', 'status': 'pending', 'statusNote': '', 'updatedAt': now, 'renders': [], 'notes': ''}
