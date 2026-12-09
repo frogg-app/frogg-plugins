@@ -365,7 +365,31 @@ body.dragging-tk,body.dragging-tk *{cursor:grabbing!important;user-select:none}
   .bcol{flex:none;width:84vw;scroll-snap-align:start}
   .item.modal{top:0;bottom:0;left:0;width:100vw;transform:none;border-radius:0;border:0;animation:none}
   .item.modal .head{padding-top:calc(12px + env(safe-area-inset-top))}
+  /* #204 mobile board: one list grouped by status, collapsible sections */
+  #board,#board.hasbl{display:flex;flex-direction:column;overflow:visible;margin:0;padding:14px 0 calc(16px + env(safe-area-inset-bottom));gap:10px}
+  .bcol{width:auto;min-height:0;padding:6px;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;scroll-snap-align:none}
+  .bch{padding:6px 6px 4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .bch::before{content:"";width:7px;height:7px;margin-right:8px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+  .bcol.mcoll .bch::before{transform:rotate(-45deg)}
+  .bcol.mcoll .tk,.bcol.mcoll .bempty{display:none}
+  .bch .bnote{display:none}
+  .tk{display:grid;grid-template-columns:72px 1fr;column-gap:10px;row-gap:4px;padding:8px;background:var(--fl-bg2)}
+  .tk>*{grid-column:2}.tk>.th{grid-column:1;grid-row:1/span 4;aspect-ratio:4/3;align-self:start}
+  .tk .tt{font-size:14px}
+  .tk:not(:has(>.th))>*{grid-column:1/-1}
+  #board .tk .ex{display:none}
+  /* #204 mobile detail: bottom sheet with a drag slider to compare */
+  .item.modal{top:5vh;border-radius:18px 18px 0 0;border-top:1px solid var(--line2)}
+  .item.modal::before{content:"";flex:none;align-self:center;width:40px;height:4px;margin:8px 0 2px;border-radius:4px;background:var(--line2)}
+  .item.modal .head{padding-top:10px}
+  .item.modal .pair.cmpok{display:grid;grid-template-columns:1fr;--x:50%;position:relative}
+  .item.modal .pair.cmpok>.shot{grid-area:1/1;aspect-ratio:9/16;max-height:62vh;width:100%}
+  .item.modal .pair.cmpok>.shot.after{clip-path:inset(0 0 0 var(--x));border-color:var(--cyan)}
+  .item.modal .pair.cmpok>.shot.after .tag{left:auto;right:8px}
+  .item.modal .pair.cmpok::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:var(--cyan);pointer-events:none;z-index:2}
+  .item.modal .cmpr{display:block}
 }
+.cmpr{display:none;width:100%;margin:8px 0 0;accent-color:var(--cyan)}
 
 /* brand primaries (shared tokens) */
 body{background:radial-gradient(1100px 420px at 88% -8%,rgba(37,181,200,.13),transparent 60%),radial-gradient(900px 480px at -8% 0%,rgba(4,91,157,.18),transparent 60%),var(--fl-bg);background-attachment:fixed}
@@ -537,7 +561,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 function contentHTML(it){
   const rs=it.renders;
   return noteHTML(it)+(it.body||it.notes?`<div class="notes md">${md(it.body||it.notes)}</div>`:'')+(it.attachments&&it.attachments.length?`<div class="attstrip"><span class="al">Attachments <span>from the page chat</span></span>${attHTML(it)}</div>`:'')+
-    (rs.length?`<div class="renders">${rs.map((r,ri)=>`<div class="render"><div class="caprow">${r.caption?`<p class="cap">${esc(r.caption)}</p>`:'<span></span>'}${r.before||r.after?`<button class="fl-btn fl-ghost fl-sm cmp" data-id="${esc(it.id)}" data-r="${ri}">Compare</button>`:''}</div><div class="pair">${shot(it,r,ri,'b')}${shot(it,r,ri,'a')}</div></div>`).join('')}</div>`
+    (rs.length?`<div class="renders">${rs.map((r,ri)=>`<div class="render"><div class="caprow">${r.caption?`<p class="cap">${esc(r.caption)}</p>`:'<span></span>'}${r.before||r.after?`<button class="fl-btn fl-ghost fl-sm cmp" data-id="${esc(it.id)}" data-r="${ri}">Compare</button>`:''}</div><div class="pair${r.before&&r.after?' cmpok':''}">${shot(it,r,ri,'b')}${shot(it,r,ri,'a')}</div>${r.before&&r.after?'<input type="range" class="cmpr" min="0" max="100" value="50" aria-label="Drag to compare before and after">':''}</div>`).join('')}</div>`
       :`<p class="empty">${it.status==='no-ui'?'No UI change to render.':it.status==='done'?'No renders attached.':'No renders yet.'}</p>`);
 }
 function msgsOf(f){return f.messages&&f.messages.length?f.messages:[{role:'reviewer',author:f.author||'reviewer',text:f.text,at:f.createdAt}]}
@@ -929,7 +953,7 @@ function renderBoard(){
   const dc=load('doneCollapsed',false),cols=bCols(),s=JSON.stringify([dc,cols.map(c=>c[1].map(it=>[it.id,it.title,it.body||it.notes,(it.attachments||[]).length,it.status,it.area,projOf(it),proj,it.updatedAt,thumbOf(it),openFb(it.id),((fb[it.id]||[]).slice(-1)[0]||{}).state,runStart(it.id),agentOf(it.id),startingOf(it.id),it.assignees])),modalId]);
   if(s===bsig)return;bsig=s;
   const hasBl=cols[5][1].length>0;$('board').classList.toggle('hasbl',hasBl);
-  $('board').innerHTML=cols.map(([n,l],ci)=>n==='Blocked'&&!l.length?'':`<section class="bcol ${n==='Blocked'?'blockedcol':''} ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}${n==='Blocked'?'<span class="bnote" title="Set by agents with set-status.sh blocked; hidden when empty">waiting on something</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
+  $('board').innerHTML=cols.map(([n,l],ci)=>n==='Blocked'&&!l.length?'':`<section class="bcol ${n==='Blocked'?'blockedcol':''} ${load('mColl',[]).includes(n)?'mcoll':''} ${n==='Done'&&dc?'collapsed':''} ${TO[ci]?'':'agentcol'}" data-col="${ci}" aria-label="${esc(n)}"><div class="bch"><span class="pill ${BPILL[n]}">${esc(n)}</span>${ci===2?'<span class="bnote" title="Dropping a ticket here starts an agent on it">starts an agent</span>':''}${n==='Blocked'?'<span class="bnote" title="Set by agents with set-status.sh blocked; hidden when empty">waiting on something</span>':''}<span class="sp"></span><span>${n==='Done'?`${l.length?'<button type="button" class="dc" data-archall title="Archive every done ticket">Archive all</button> ':''}<button type="button" class="dc" aria-expanded="${!dc}" title="${dc?'Show':'Hide'} done tickets">${dc?'Show':'Hide'}</button> `:''}${l.length}</span></div>${l.length?l.map(it=>{const t=thumbOf(it),of=openFb(it.id),last=(fb[it.id]||[]).slice(-1)[0],ag=activeAgent(it.id);
     return`<button type="button" class="tk ${it.id===modalId?'cur':''} ${ag?'fl-working':''}" data-tk="${esc(it.id)}"><span class="tm1"${areaOf(it)?` title="${esc(areaOf(it))}"`:''}><span>#${esc(it.id)}</span>${ptag(it)}${avsOf(it)}${agoSpan(it.updatedAt)}</span>${t?`<span class="th"><img loading="lazy" decoding="async" src="${esc(t)}" alt="" draggable="false"></span>`:''}<span class="tt">${esc(it.title)}</span>${it.status==='blocked'?`<span class="blw"><b>Waiting on</b> ${esc(it.statusNote||'unspecified')}</span>`:''}${it.body||it.notes?`<span class="ex md">${md(String(it.body||it.notes).slice(0,400)).replace(/<a\b[^>]*>/g,'<span>').replace(/<\/a>/g,'</span>').replace(/<input[^>]*>/g,m=>m.includes('checked')?'☑':'☐')}</span>`:''}${it.attachments&&it.attachments.length?`<span class="tatt" title="${it.attachments.length} attachment(s) from the page chat">📎 ${it.attachments.length}</span>`:''}<span class="bd"><span class="pill s-${it.status}">${LABEL[it.status]||esc(it.status)}</span>${ag?wkSpan(it.id):last&&last.state==='in-review'?'<span class="rvb">Ready for review</span>':of?`<span class="fbb">${of} open feedback</span>`:''}</span></button>`}).join(''):'<div class="bempty">Nothing here</div>'}</section>`).join('');
 }
 // Archive (#169): archive.json is loaded only when needed; archived tickets keep renders and threads
@@ -1067,6 +1091,8 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]'
 
 // Drag and drop: mouse drags after 6px, touch after a 280ms hold. Drops anywhere in a column, at the insertion line.
 let drag=null,noClick=0;
+document.addEventListener('input',e=>{const r=e.target.closest('.cmpr');if(r)r.previousElementSibling.style.setProperty('--x',r.value+'%')});
+$('board').addEventListener('click',e=>{if(matchMedia('(max-width:719px)').matches&&!e.target.closest('button')){const h=e.target.closest('.bch');if(h){const c=h.parentElement,n=c.getAttribute('aria-label'),m=load('mColl',[]).filter(x=>x!==n);if(!c.classList.toggle('mcoll'))save('mColl',m);else save('mColl',[...m,n]);bsig='';return}}},true);
 $('board').addEventListener('click',e=>{const d=e.target.closest('.dc');if(d){save('doneCollapsed',!load('doneCollapsed',false));bsig='';renderBoard();return}
   if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk,e.detail>0)});
 $('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.button>0)return;
