@@ -391,6 +391,26 @@ body.dragging-tk,body.dragging-tk *{cursor:grabbing!important;user-select:none}
   /* #204: one scroller in the sheet; a nested thread scroller trapped touch scrolling */
   .item.modal .fb{overflow:visible}
   .item.modal .thread{max-height:none;overflow:visible;overscroll-behavior:auto}
+  /* #204 app-like view on phones */
+  header .wrap{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
+  .top{flex-wrap:wrap;row-gap:8px}.brand .fl,.brand .subt{display:none}.brand h1{font-size:17px;white-space:nowrap}
+  .top .vtabs{order:9;flex:1 1 100%;display:flex}.top .vtabs button{flex:1}
+  .item.modal{top:0;border-radius:0;border:0}.item.modal::before{display:none}
+  .item.modal .bmbar{padding:calc(6px + env(safe-area-inset-top)) 6px 6px 12px;gap:6px}
+  .item.modal .bmpos,.item.modal .bmstk,.item.modal .bmnav{display:none}
+  .item.modal .head{grid-template-areas:"num title chev";grid-template-columns:auto 1fr auto;padding:10px 14px;cursor:pointer}
+  .item.modal .head .title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+  .item.modal .head .chev{display:block}
+  .item.modal:not(.mx) .head .htools,.item.modal:not(.mx) .head .meta{display:none}
+  .item.modal.mx .head{grid-template-areas:"num title chev" "num tools chev" "num meta chev"}
+  .item.modal.mx .head .title{white-space:normal}
+  .item.modal .head .meta>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item.modal .head .chev{align-self:start;margin-top:2px}
+  .item.modal .head>*{min-width:0}.item.modal.mx .head .htools,.item.modal.mx .head .meta{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
+  .item.modal .fbf{position:sticky;bottom:0;z-index:3}
+  .item.modal .typing .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  body.bm-open #leadFab{display:none}
+  .item.modal:not(.mx) .chev{transform:none}
+  #live{font-size:0}#live::first-letter{font-size:12px}
 }
 .cmpr{display:none;width:100%;margin:8px 0 0;accent-color:var(--cyan)}
 
@@ -1095,6 +1115,7 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]'
 // Drag and drop: mouse drags after 6px, touch after a 280ms hold. Drops anywhere in a column, at the insertion line.
 let drag=null,noClick=0;
 document.addEventListener('input',e=>{const r=e.target.closest('.cmpr');if(r)r.previousElementSibling.style.setProperty('--x',r.value+'%')});
+$('list').addEventListener('click',e=>{if(!matchMedia('(max-width:719px)').matches)return;const h=e.target.closest('.item.modal > .head');if(h&&!e.target.closest('.htools,.meta a,.meta [role=link],.meta button')){e.stopPropagation();e.preventDefault();const m=h.parentElement;h.setAttribute('aria-expanded',m.classList.toggle('mx'))}},true);
 $('board').addEventListener('click',e=>{if(matchMedia('(max-width:719px)').matches&&!e.target.closest('button')){const h=e.target.closest('.bch');if(h){const c=h.parentElement,n=c.getAttribute('aria-label'),m=load('mColl',[]).filter(x=>x!==n);if(!c.classList.toggle('mcoll'))save('mColl',m);else save('mColl',[...m,n]);bsig='';return}}},true);
 $('board').addEventListener('click',e=>{const d=e.target.closest('.dc');if(d){save('doneCollapsed',!load('doneCollapsed',false));bsig='';renderBoard();return}
   if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk,e.detail>0)});
