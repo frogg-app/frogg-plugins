@@ -388,6 +388,9 @@ body.dragging-tk,body.dragging-tk *{cursor:grabbing!important;user-select:none}
   .item.modal .pair.cmpok>.shot.after .tag{left:auto;right:8px}
   .item.modal .pair.cmpok::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:var(--cyan);pointer-events:none;z-index:2}
   .item.modal .cmpr{display:block}
+  /* #204: one scroller in the sheet; a nested thread scroller trapped touch scrolling */
+  .item.modal .fb{overflow:visible}
+  .item.modal .thread{max-height:none;overflow:visible;overscroll-behavior:auto}
 }
 .cmpr{display:none;width:100%;margin:8px 0 0;accent-color:var(--cyan)}
 
