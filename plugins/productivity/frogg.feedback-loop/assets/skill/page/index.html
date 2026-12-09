@@ -376,6 +376,8 @@ body.dragging-tk,body.dragging-tk *{cursor:grabbing!important;user-select:none}
   .tk{display:grid;grid-template-columns:72px 1fr;column-gap:10px;row-gap:4px;padding:8px;background:var(--fl-bg2)}
   .tk>*{grid-column:2}.tk>.th{grid-column:1;grid-row:1/span 4;aspect-ratio:4/3;align-self:start}
   .tk .tt{font-size:14px}
+  .tk:not(:has(>.th))>*{grid-column:1/-1}
+  #board .tk .ex{display:none}
   /* #204 mobile detail: bottom sheet with a drag slider to compare */
   .item.modal{top:5vh;border-radius:18px 18px 0 0;border-top:1px solid var(--line2)}
   .item.modal::before{content:"";flex:none;align-self:center;width:40px;height:4px;margin:8px 0 2px;border-radius:4px;background:var(--line2)}
