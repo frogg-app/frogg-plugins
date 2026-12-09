@@ -535,6 +535,26 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
   .fbf textarea{font-size:16px;line-height:22px;min-height:40px;padding:8px 14px}.fbf textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #leadFab{height:48px;width:48px;padding:0;justify-content:center;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom))}#leadFab span{display:none}
   .wrap{padding-bottom:0}
+  /* #204 v5: per-ticket chat is a bottom sheet over the ticket: peek by default, drag/tap to expand, sized to the visual viewport */
+  .item.modal .content{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .item.modal .fb{position:fixed!important;z-index:20;left:0;right:0;margin:0!important;max-height:none!important;border:0;border-top:1px solid var(--line2);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -10px 30px rgba(0,0,0,.45),0 0 0 100vmax rgba(0,0,0,.5);
+    --sh:calc(var(--vvh,100dvh) - 48px);top:calc(var(--vvt,0px) + var(--vvh,100dvh) - var(--sh))!important;height:var(--sh)!important;display:flex;flex-direction:column;overflow:hidden!important;transition:top .22s var(--ease,ease),height .22s var(--ease,ease)}
+  .item.modal .fb.fcoll{--sh:calc(64px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.45)}
+  .item.modal .fb::before{content:"";flex:none;align-self:center;width:40px;height:5px;margin:7px 0 0;border-radius:5px;background:var(--line2)}
+  .item.modal .fbtop{flex:none;gap:8px;padding:6px 10px 10px 16px;border-bottom:1px solid var(--line);background:none;touch-action:none}
+  .item.modal .fb.fcoll .fbtop{border-bottom:0}
+  .item.modal .fbtop h3{flex:none;font-size:15px}.item.modal .fbtop h3::after{display:none!important}
+  .fbtk{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--faint);white-space:nowrap;overflow:hidden}.fbtk .pill{height:20px;font-size:11px}
+  .fbtk .n{color:var(--muted);font-weight:600}.fbtk .c{color:var(--faint)}
+  .fbx{all:unset;flex:none;display:flex;align-items:center;gap:4px;height:30px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--cyan2);background:var(--cyan-wash);-webkit-tap-highlight-color:transparent}
+  .fbx svg{transition:transform .2s}.item.modal .fb:not(.fcoll) .fbx svg{transform:rotate(180deg)}
+  .item.modal .fb>.thread{flex:1;min-height:0;max-height:none;overflow-y:auto!important;overscroll-behavior:contain;padding:10px 12px 6px}
+  .item.modal .fb>.thread>:first-child{margin-top:auto}
+  .item.modal .fbf{position:static;flex:none}
+  .item.modal .fb .open,.item.modal .fbtop>.pill{display:none!important}.item.modal .fbx{order:9}
+}
+.fbtk,.fbx{display:none}
+@media (max-width:719px){.item.modal .fbtk,.item.modal .fbx{display:flex}
 }
 </style>
 </head>
@@ -770,7 +790,7 @@ function renderList(){
     seen.add(it.id);
     let el=document.getElementById('i'+it.id);
     if(!el){el=document.createElement('section');el.className='item';el.id='i'+it.id;el.dataset.id=it.id;
-      el.innerHTML=`<button class="head" aria-expanded="false"></button><div class="body"><div class="content"></div><div class="fb${load('chatColl',false)?' fcoll':''}"><div class="fbtop"><h3>Chat</h3><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span></div><div class="thread"></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`}
+      el.innerHTML=`<button class="head" aria-expanded="false"></button><div class="body"><div class="content"></div><div class="fb"><div class="fbtop"><h3>Chat</h3><span class="fbtk"></span><button type="button" class="fbx" aria-expanded="false"><span>Expand</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><a class="fl-btn fl-ghost fl-sm open" hidden target="_blank" rel="noopener">Open in Frogg ↗</a><span class="pill" hidden></span></div><div class="thread"></div><div class="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span class="lbl"></span></div>${formHTML()}</div></div>`}
     const s=JSON.stringify(it),fl=fb[it.id]||[],fs=JSON.stringify(fl)+JSON.stringify(act[it.id]||null);
     const changed=sig[it.id]!==undefined&&(sig[it.id]!==s||fsig[it.id]!==fs);
     if(sig[it.id]!==s||fsig[it.id]!==fs)el.querySelector('.head').innerHTML=headHTML(it);
@@ -1225,8 +1245,17 @@ function mSync(){const bd=$('board'),t=$('mtabs');if(!t||!bd.clientWidth)return;
 new MutationObserver(()=>mTabs()).observe($('board'),{childList:true});
 const mTop=()=>{const bd=$('board');if(bd.hidden)return;document.documentElement.style.setProperty('--bt',Math.round(bd.getBoundingClientRect().top+scrollY)+'px')};new ResizeObserver(mTop).observe(document.querySelector('header'));addEventListener('resize',mTop);new MutationObserver(mTop).observe(document.body,{attributes:true,attributeFilter:['class']});
 // item chat collapses from its header on phones (#204)
-document.addEventListener('click',e=>{if(!matchMedia('(max-width:719px)').matches)return;const h=e.target.closest('.item:not(#ilead) .fbtop');if(!h||e.target.closest('a,button'))return;
-  const f=h.parentElement,c=f.classList.toggle('fcoll');save('chatColl',c)});
+const shSet=(f,coll)=>{f.classList.toggle('fcoll',coll);const x=f.querySelector('.fbx');if(x){x.setAttribute('aria-expanded',!coll);x.firstChild.textContent=coll?'Expand':'Collapse'}if(!coll)pinBottom(f.closest('.item'))};
+document.addEventListener('click',e=>{if(!matchMedia('(max-width:719px)').matches)return;const h=e.target.closest('.item:not(#ilead) .fbtop');if(!h||e.target.closest('a,button:not(.fbx)'))return;
+  if(sh.moved){sh.moved=0;return}const f=h.parentElement;shSet(f,!f.classList.contains('fcoll'))});
+// drag the handle/header: up expands, down collapses
+const sh={};document.addEventListener('touchstart',e=>{const h=e.target.closest('.item.modal .fbtop');if(!h)return;sh.y=e.touches[0].clientY;sh.f=h.parentElement;sh.moved=0},{passive:true});
+document.addEventListener('touchmove',e=>{if(!sh.f)return;const dy=e.touches[0].clientY-sh.y;if(Math.abs(dy)>8)sh.moved=1;if(sh.moved){sh.f.style.transition='none';sh.f.style.transform=`translateY(${sh.f.classList.contains('fcoll')?Math.min(0,Math.max(dy,-300)):Math.max(0,dy)}px)`}},{passive:true});
+document.addEventListener('touchend',e=>{if(!sh.f)return;const f=sh.f,dy=e.changedTouches[0].clientY-sh.y;sh.f=null;f.style.transform='';f.style.transition='';if(sh.moved){if(dy<-30)shSet(f,false);else if(dy>30)shSet(f,true)}});
+// header: ticket # and status; every ticket opens with the chat peeking
+let shLast=null;setInterval(()=>{const m=document.querySelector('.item.modal.open');if(!m)return(shLast=null);const f=m.querySelector('.fb');if(!f)return;const it=items.find(x=>x.id===m.dataset.id);if(!it)return;
+  if(shLast!==it.id){shLast=it.id;shSet(f,true)}const n=(fb[it.id]||[]).flatMap(x=>x.messages||[]).length,
+  h=`<span class="n">#${esc(it.id)}</span><span class="pill s-${esc(it.status)}">${LABEL[it.status]||esc(it.status)}</span><span class="c">${n?n+' message'+(n>1?'s':''):'No messages'}</span>`;const t=f.querySelector('.fbtk');if(t&&t.dataset.h!==h){t.dataset.h=h;t.innerHTML=h}},300);
 // keyboard-aware sheets: track the visual viewport so composers stay above the on-screen keyboard
 if(window.visualViewport){const vv=visualViewport,r=document.documentElement.style,f=()=>{r.setProperty('--vvh',vv.height+'px');r.setProperty('--vvt',vv.offsetTop+'px')};vv.addEventListener('resize',f);vv.addEventListener('scroll',f);f()}
 })();
