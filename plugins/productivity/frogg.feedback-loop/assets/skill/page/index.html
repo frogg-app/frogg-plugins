@@ -503,8 +503,18 @@ body.dragging-tk .bcol.drop{background:var(--fl-accent-wash)}
   .bch{padding:2px 0 4px;min-height:28px;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .bch::before{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 2px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
   .bcol.mcoll .bch::before{transform:rotate(-45deg)}
-  .bcol.mcoll .tk,.bcol.mcoll .bempty{display:none}
-  .bcol.mcoll::after{content:"Collapsed. Tap the header to show.";font-size:12px;color:var(--faint);padding:2px 0}
+  .bcol.mcoll .tk,.bcol.mcoll .bempty,.bcol.collapsed .tk,.bcol.collapsed .bempty{display:flex}
+  .bch{display:none!important}.bcol[aria-label=Done] .bch{display:flex!important;justify-content:flex-end}.bcol[aria-label=Done] .bch>.pill,.bch::before,.bch .dc[aria-expanded]{display:none!important}
+  .bcol{padding-top:4px}
+  /* #204 r2 touch drag: no callout/selection on long-press, edge paging, cancel zone */
+  .tk{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  #dzone{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:31;height:64px;display:none;align-items:center;justify-content:center;gap:8px;border-radius:16px;border:2px dashed color-mix(in srgb,var(--coral) 60%,transparent);background:color-mix(in srgb,var(--coral) 12%,var(--panel));color:var(--coral);font-weight:600;font-size:14px;transition:background .12s,transform .12s}
+  body.dragging-tk #dzone{display:flex}body.dragging-tk #leadFab{display:none}
+  #dzone.on{background:var(--coral);color:#fff;border-style:solid;transform:scale(1.03)}
+  .dedge{position:fixed;top:0;bottom:0;width:26px;z-index:29;display:none;pointer-events:none;background:linear-gradient(90deg,color-mix(in srgb,var(--cyan) 35%,transparent),transparent)}
+  .dedge.r{right:0;transform:scaleX(-1)}.dedge.l{left:0}body.dragging-tk .dedge.on{display:block}
+  body.bm-open{overscroll-behavior-y:none}
+  .item.modal.pull{border-radius:16px 16px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.6)}
   .bch .bnote{display:none}
   .bempty{padding:10px 0;font-size:12.5px}
   .tk{display:grid;grid-template-columns:56px 1fr;column-gap:10px;row-gap:3px;padding:8px 10px;border-radius:10px;background:var(--panel)}
@@ -1184,29 +1194,34 @@ $('list').addEventListener('click',e=>{const a=e.target.closest('[data-approve]'
 let drag=null,noClick=0;
 document.addEventListener('input',e=>{const r=e.target.closest('.cmpr');if(r)r.previousElementSibling.style.setProperty('--x',r.value+'%')});
 $('list').addEventListener('click',e=>{if(!matchMedia('(max-width:719px)').matches)return;const h=e.target.closest('.item.modal > .head');if(h&&!e.target.closest('.htools,.meta a,.meta [role=link],.meta button')){e.stopPropagation();e.preventDefault();const m=h.parentElement;h.setAttribute('aria-expanded',m.classList.toggle('mx'))}},true);
-$('board').addEventListener('click',e=>{if(matchMedia('(max-width:719px)').matches&&!e.target.closest('button')){const h=e.target.closest('.bch');if(h){const c=h.parentElement,n=c.getAttribute('aria-label'),m=load('mColl',[]).filter(x=>x!==n);if(!c.classList.toggle('mcoll'))save('mColl',m);else save('mColl',[...m,n]);bsig='';return}}},true);
 $('board').addEventListener('click',e=>{const d=e.target.closest('.dc');if(d){save('doneCollapsed',!load('doneCollapsed',false));bsig='';renderBoard();return}
   if(Date.now()<noClick)return;const t=e.target.closest('.tk[data-tk]');if(t)bmOpen(t.dataset.tk,e.detail>0)});
-$('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.button>0)return;
+$('board').addEventListener('pointerdown',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.button>0||e.pointerType==='touch')return;
   drag={t,id:t.dataset.tk,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,touch:e.pointerType==='touch'};
   if(drag.touch)drag.hold=setTimeout(()=>{if(drag&&!drag.on)startDrag(drag.x,drag.y)},280)});
 function startDrag(x,y){const r=drag.t.getBoundingClientRect();drag.on=true;drag.dx=x-r.left;drag.dy=y-r.top;drag.src=drag.t.closest('.bcol');
   const g=drag.t.cloneNode(true);g.classList.remove('fl-working','dragging','cur');g.querySelectorAll('[data-wk]').forEach(w=>w.removeAttribute('data-wk'));g.removeAttribute('data-tk');g.setAttribute('aria-hidden','true');g.classList.add('tk-ghost');g.style.setProperty('--w',r.width+'px');document.body.append(g);drag.g=g;
-  drag.t.classList.add('dragging');document.body.classList.add('dragging-tk');try{drag.t.setPointerCapture(drag.pid)}catch{}moveGhost(x,y)}
+  drag.t.classList.add('dragging');document.body.classList.add('dragging-tk');if(!drag.touch)try{drag.t.setPointerCapture(drag.pid)}catch{}
+  if(drag.touch){try{navigator.vibrate&&navigator.vibrate(12)}catch{}drag.lx=x;drag.ly=y;drag.tick=setInterval(edgeTick,100)}moveGhost(x,y)}
+// #204 r2: hold the card at a screen edge to page to the next column; repeats after a dwell
+function edgeTick(){if(!drag||!drag.on)return;const x=drag.lx,w=innerWidth,side=x<28?-1:x>w-28?1:0;document.querySelectorAll('.dedge').forEach(e=>e.classList.toggle('on',e.classList.contains(side<0?'l':'r')&&!!side));
+  if(!side){drag.es=0;return}const now=Date.now();if(drag.es!==side){drag.es=side;drag.et=now+450;return}if(now<drag.et)return;drag.et=now+1000;
+  const b=$('board'),n=b.querySelectorAll('.bcol').length,i=Math.max(0,Math.min(n-1,Math.round(b.scrollLeft/b.clientWidth)+side));b.scrollTo({left:i*b.clientWidth,behavior:'smooth'});setTimeout(()=>drag&&drag.on&&moveGhost(drag.lx,drag.ly),380)}
 // Hit-test by column X range only: anywhere over a column (header, gaps, empty space below) is a drop into it.
 function colAt(x,y){const b=$('board'),br=b.getBoundingClientRect();if(x<br.left||x>br.right)return null;let best=null,bd=1/0;
   for(const c of b.querySelectorAll('.bcol')){const r=c.getBoundingClientRect();if(r.right<br.left||r.left>br.right)continue;const d=x<r.left?r.left-x:x>r.right?x-r.right:0;if(d<bd){bd=d;best=c}}return best}
 function slotIn(c,y){const ts=[...c.querySelectorAll('.tk:not(.dragging)')];const k=ts.findIndex(t=>{const r=t.getBoundingClientRect();return y<r.top+r.height/2});return k<0?ts.length:k}
 function clearDrop(){document.querySelectorAll('#board .bcol.drop,#board .bcol.nodrop').forEach(b=>b.classList.remove('drop','nodrop'));document.querySelectorAll('#board .dropline').forEach(l=>l.remove())}
-function moveGhost(x,y){drag.g.style.left=(x-drag.dx)+'px';drag.g.style.top=(y-drag.dy)+'px';
+function moveGhost(x,y){drag.g.style.left=(x-drag.dx)+'px';drag.g.style.top=(y-drag.dy)+'px';drag.lx=x;drag.ly=y;
+  const dz=$('dzone'),inz=drag.touch&&dz&&y>dz.getBoundingClientRect().top-8;if(dz)dz.classList.toggle('on',!!inz);if(inz){clearDrop();drag.c=null;drag.slot=null;return}
   const c=colAt(x,y);clearDrop();drag.c=c;drag.slot=null;document.body.classList.toggle('nodrop-tk',!!c&&!TO[+c.dataset.col]&&c!==drag.src);
   if(c){if(!TO[+c.dataset.col]&&c!==drag.src){c.classList.add('nodrop')}else{c.classList.add('drop');const ts=[...c.querySelectorAll('.tk:not(.dragging)')],k=slotIn(c,y);drag.slot=k;
     const l=document.createElement('div');l.className='dropline';if(k<ts.length)ts[k].before(l);else (ts.length?ts[ts.length-1].after(l):c.querySelector('.bch').after(l))}}
-  const b=$('board'),br=b.getBoundingClientRect();if(x>br.right-40)b.scrollLeft+=14;else if(x<br.left+40)b.scrollLeft-=14}
-window.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pid)return;
+  if(drag.touch)return;const b=$('board'),br=b.getBoundingClientRect();if(x>br.right-40)b.scrollLeft+=14;else if(x<br.left+40)b.scrollLeft-=14}
+window.addEventListener('pointermove',e=>{if(!drag||drag.touch||e.pointerId!==drag.pid)return;
   if(!drag.on){const d=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);if(drag.touch){if(d>8){clearTimeout(drag.hold);drag=null}return}if(d<6)return;startDrag(e.clientX,e.clientY)}
   e.preventDefault();moveGhost(e.clientX,e.clientY)},{passive:false});
-function endDrag(e,cancel){if(!drag)return;clearTimeout(drag.hold);const d=drag;drag=null;if(!d.on)return;
+function endDrag(e,cancel){if(!drag)return;clearTimeout(drag.hold);clearInterval(drag.tick);const d=drag;drag=null;document.querySelectorAll('.dedge').forEach(x=>x.classList.remove('on'));if($('dzone'))$('dzone').classList.remove('on');if(!d.on)return;
   noClick=Date.now()+300;d.g.remove();d.t.classList.remove('dragging');document.body.classList.remove('dragging-tk','nodrop-tk');
   const c=!cancel&&d.c,k=d.slot;clearDrop();bsig='';
   if(!c||k==null){renderBoard();return}
@@ -1214,9 +1229,17 @@ function endDrag(e,cancel){if(!drag)return;clearTimeout(drag.hold);const d=drag;
   const list=bCols()[ci][1].filter(it=>it.id!==d.id),before=list[k-1],after=list[k];
   const order=before&&after?(eo(before)+eo(after))/2:before?eo(before)+1000:after?eo(after)-1000:1000;
   moveItem(d.id,c===d.src?null:to,order)}
-window.addEventListener('pointerup',e=>endDrag(e,false));window.addEventListener('pointercancel',e=>endDrag(e,true));
+window.addEventListener('pointerup',e=>{if(drag&&!drag.touch)endDrag(e,false)});window.addEventListener('pointercancel',e=>{if(drag&&!drag.touch)endDrag(e,true)});
+// Touch drag uses Touch Events: pointer events get a pointercancel as soon as the browser claims the pan, which broke the first long-press.
+$('board').addEventListener('touchstart',e=>{const t=e.target.closest('.tk[data-tk]');if(!t||e.touches.length>1)return;const p=e.touches[0];
+  drag={t,id:t.dataset.tk,x:p.clientX,y:p.clientY,on:false,touch:true};drag.hold=setTimeout(()=>{if(drag&&!drag.on)startDrag(drag.x,drag.y)},280)},{passive:true});
+document.addEventListener('touchmove',e=>{if(!drag||!drag.touch)return;const p=e.touches[0];if(!drag.on){if(Math.hypot(p.clientX-drag.x,p.clientY-drag.y)>8){clearTimeout(drag.hold);drag=null}return}
+  if(e.cancelable)e.preventDefault();moveGhost(p.clientX,p.clientY)},{passive:false});
+document.addEventListener('touchend',e=>{if(drag&&drag.touch)endDrag(e,false)});document.addEventListener('touchcancel',e=>{if(drag&&drag.touch)endDrag(e,true)});
+$('board').addEventListener('contextmenu',e=>{if(e.target.closest('.tk'))e.preventDefault()});
+{const z=document.createElement('div');z.id='dzone';z.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Drop here to cancel';document.body.append(z);
+  for(const c of['l','r']){const d=document.createElement('div');d.className='dedge '+c;document.body.append(d)}}
 window.addEventListener('keydown',e=>{if(drag&&drag.on&&e.key==='Escape'){e.stopPropagation();endDrag(e,true)}},true);
-$('board').addEventListener('touchmove',e=>{if(drag&&drag.on)e.preventDefault()},{passive:false});
 $('board').addEventListener('dragstart',e=>e.preventDefault());
 renderBoard();
 
@@ -1249,9 +1272,22 @@ const shSet=(f,coll)=>{f.classList.toggle('fcoll',coll);const x=f.querySelector(
 document.addEventListener('click',e=>{if(!matchMedia('(max-width:719px)').matches)return;const h=e.target.closest('.item:not(#ilead) .fbtop');if(!h||e.target.closest('a,button:not(.fbx)'))return;
   if(sh.moved){sh.moved=0;return}const f=h.parentElement;shSet(f,!f.classList.contains('fcoll'))});
 // drag the handle/header: up expands, down collapses
-const sh={};document.addEventListener('touchstart',e=>{const h=e.target.closest('.item.modal .fbtop');if(!h)return;sh.y=e.touches[0].clientY;sh.f=h.parentElement;sh.moved=0},{passive:true});
-document.addEventListener('touchmove',e=>{if(!sh.f)return;const dy=e.touches[0].clientY-sh.y;if(Math.abs(dy)>8)sh.moved=1;if(sh.moved){sh.f.style.transition='none';sh.f.style.transform=`translateY(${sh.f.classList.contains('fcoll')?Math.min(0,Math.max(dy,-300)):Math.max(0,dy)}px)`}},{passive:true});
-document.addEventListener('touchend',e=>{if(!sh.f)return;const f=sh.f,dy=e.changedTouches[0].clientY-sh.y;sh.f=null;f.style.transform='';f.style.transition='';if(sh.moved){if(dy<-30)shSet(f,false);else if(dy>30)shSet(f,true)}});
+const sh={};const rub=d=>d<0?-Math.pow(-d,.7):d;
+document.addEventListener('touchstart',e=>{const h=e.target.closest('.item.modal .fbtop');if(!h)return;sh.y=e.touches[0].clientY;sh.t=e.timeStamp;sh.v=0;sh.f=h.parentElement;sh.moved=0},{passive:true});
+document.addEventListener('touchmove',e=>{if(!sh.f)return;const y=e.touches[0].clientY,dy=y-sh.y;if(Math.abs(dy)>8)sh.moved=1;sh.v=(y-(sh.ly??sh.y))/Math.max(1,e.timeStamp-(sh.lt??sh.t));sh.ly=y;sh.lt=e.timeStamp;
+  if(sh.moved){if(e.cancelable)e.preventDefault();const c=sh.f.classList.contains('fcoll');sh.f.style.transition='none';sh.f.style.transform=`translateY(${c?(dy<0?Math.max(dy,-(innerHeight*.8)):rub(-dy)*-1*.5):dy>0?dy:rub(dy)}px)`}},{passive:false});
+document.addEventListener('touchend',e=>{if(!sh.f)return;const f=sh.f,dy=e.changedTouches[0].clientY-sh.y,v=sh.v;sh.f=null;sh.ly=sh.lt=null;f.style.transition='';f.style.transform='';
+  if(sh.moved){const c=f.classList.contains('fcoll');if(!c&&(dy>90||v>.5))shSet(f,true);else if(c&&(dy<-60||v<-.5))shSet(f,false);else if(c&&(dy>70||v>.6))bmClose()}});
+// #204 r2: pull the ticket down to dismiss (header, or anywhere once its content is scrolled to the top). Follows the finger, rubber-bands upward, uses velocity, snaps back if short.
+const pd={};document.addEventListener('touchstart',e=>{if(!matchMedia('(max-width:719px)').matches)return;const m=e.target.closest('.item.modal.open');if(!m||e.target.closest('.fb,.cmpr,.pair,textarea,input,select'))return;
+  const body=m.querySelector('.body');if(!e.target.closest('.bmbar,.head')&&body&&body.scrollTop>0)return;const p=e.touches[0];Object.assign(pd,{m,y:p.clientY,x:p.clientX,t:e.timeStamp,on:0,v:0,ly:p.clientY,lt:e.timeStamp})},{passive:true});
+document.addEventListener('touchmove',e=>{if(!pd.m)return;const p=e.touches[0],dy=p.clientY-pd.y,dx=p.clientX-pd.x;
+  if(!pd.on){if(Math.abs(dy)<8&&Math.abs(dx)<8)return;if(dy<=0||Math.abs(dx)>Math.abs(dy)){pd.m=null;return}pd.on=1;pd.m.classList.add('pull')}
+  if(e.cancelable)e.preventDefault();pd.v=(p.clientY-pd.ly)/Math.max(1,e.timeStamp-pd.lt);pd.ly=p.clientY;pd.lt=e.timeStamp;
+  const y=dy>0?dy:rub(dy)*.4;pd.m.style.transition='none';pd.m.style.transform=`translateY(${y}px)`;$('bmBack').style.opacity=Math.max(0,1-y/innerHeight*1.4)},{passive:false});
+document.addEventListener('touchend',e=>{if(!pd.m)return;const m=pd.m,on=pd.on,dy=e.changedTouches[0].clientY-pd.y,v=pd.v;pd.m=null;if(!on)return;
+  if(dy>innerHeight*.22||(v>.55&&dy>30)){m.style.transition='transform .2s cubic-bezier(.2,.8,.3,1)';m.style.transform='translateY(100%)';setTimeout(()=>{m.style.transition=m.style.transform='';m.classList.remove('pull');$('bmBack').style.opacity='';bmClose()},200)}
+  else{m.style.transition='transform .32s cubic-bezier(.2,1.4,.4,1)';m.style.transform='translateY(0)';$('bmBack').style.opacity='';setTimeout(()=>{m.style.transition=m.style.transform='';m.classList.remove('pull')},330)}});
 // header: ticket # and status; every ticket opens with the chat peeking
 let shLast=null;setInterval(()=>{const m=document.querySelector('.item.modal.open');if(!m)return(shLast=null);const f=m.querySelector('.fb');if(!f)return;const it=items.find(x=>x.id===m.dataset.id);if(!it)return;
   if(shLast!==it.id){shLast=it.id;shSet(f,true)}const n=(fb[it.id]||[]).flatMap(x=>x.messages||[]).length,
