@@ -1,5 +1,6 @@
-// Frogg -> Discord: one thread per agent, a status message edited in place, a per-turn progress
-// message, final answers with diff stats, and permission requests with buttons.
+// Frogg -> Discord, for agents started from Discord only: a thread with a status message edited in
+// place, a short finished message, and permission requests with buttons. Other agents are never
+// mirrored. Nothing here mentions anyone: a reply in a thread already notifies the people in it.
 import { randomBytes } from "node:crypto";
 import {
   ActivityType,
@@ -18,37 +19,23 @@ import type {
   PluginDisposable,
   PluginPermissionRequest,
   PluginPermissionResolved,
-  PluginTimelineEntry,
 } from "@frogg/plugin-api";
 import type { DiscordConfig } from "./config.ts";
 import { remoteControlEnabled } from "./access.ts";
 import { KeyedDebouncer } from "./debounce.ts";
 import {
   finalAnswer,
-  mentions,
   ORIGIN_LABEL,
   permissionMessage,
   presenceText,
   resolvedPermissionContent,
   statusEmbed,
   threadName,
-  turnProgress,
   type OutgoingMessage,
-  type ToolLine,
 } from "./format.ts";
 import type { AgentThread, StateStore } from "./state.ts";
 
-interface Turn {
-  agentId: string;
-  messageId: string | null;
-  prompt: string | null;
-  tools: Map<string, ToolLine>;
-  done?: "finished" | "error" | "canceled";
-}
-
 const UNKNOWN_MESSAGE = 10008;
-/** Most timeline entries replayed per agent after a restart. */
-const CATCH_UP_LIMIT = 500;
 const UNKNOWN_CHANNEL = 10003;
 
 export function toPayload(m: OutgoingMessage): MessageCreateOptions & MessageEditOptions {
@@ -68,17 +55,11 @@ function errorCode(err: unknown): unknown {
 export class FroggToDiscord {
   private readonly summaries = new Map<string, PluginAgentSummary>();
   private readonly diffs = new Map<string, PluginDiffStat | null>();
-  private readonly turns = new Map<string, Turn>();
   private readonly creating = new Map<string, Promise<AgentThread | null>>();
   /** Permission key -> Discord user who pressed the button, for the "Approved by" line. */
   private readonly answeredBy = new Map<string, { userId: string; always: boolean }>();
   private readonly disposables: PluginDisposable[] = [];
-  /** Live timeline events held back while an agent's offline gap is replayed. */
-  private catchingUp: Map<string, PluginAgentEvent[]> | null = null;
-  /** Highest seq handled per agent in this process, to drop replay/live overlap. */
-  private readonly lastSeq = new Map<string, number>();
   private readonly statusEdits: KeyedDebouncer<string>;
-  private readonly turnEdits: KeyedDebouncer<Turn>;
   private readonly presence: KeyedDebouncer<"presence">;
 
   constructor(
@@ -95,12 +76,6 @@ export class FroggToDiscord {
       run: (agentId) => this.renderStatus(agentId),
       onError: onError("status edit"),
     });
-    this.turnEdits = new KeyedDebouncer<Turn>({
-      delayMs: 2000,
-      maxWaitMs: 6000,
-      run: (turn) => this.renderTurn(turn),
-      onError: onError("turn edit"),
-    });
     this.presence = new KeyedDebouncer<"presence">({
       delayMs: 10_000,
       maxWaitMs: 30_000,
@@ -112,11 +87,14 @@ export class FroggToDiscord {
   async start(): Promise<void> {
     const { agents, permissions, host } = this.ctx;
     for (const agent of await agents.list()) this.summaries.set(agent.id, agent);
-    this.catchingUp = new Map();
+    // Threads mirrored for agents that weren't started from Discord (older builds did that) are
+    // forgotten, so nothing more is posted in them.
+    for (const [id] of this.state.allThreads()) {
+      if (!this.wantsThread(this.summaries.get(id))) this.state.deleteThread(id);
+    }
     this.disposables.push(agents.onEvent((e) => this.onAgentEvent(e)));
-    // Forced so the thread always gets the final answer; presence only decides who gets pinged.
+    // Forced so a Discord-started agent's thread always gets its finished message.
     this.disposables.push(agents.onAttention((e) => void this.onAttention(e), { force: true }));
-    await this.catchUp();
     if (permissions) {
       // The host withholds these while remote control is off; list() catches up when it flips on.
       this.disposables.push(permissions.onRequest((r) => void this.onPermissionRequest(r)));
@@ -135,7 +113,6 @@ export class FroggToDiscord {
   stop(): void {
     for (const d of this.disposables.splice(0)) d.dispose();
     this.statusEdits.stop();
-    this.turnEdits.stop();
     this.presence.stop();
   }
 
@@ -160,7 +137,7 @@ export class FroggToDiscord {
   // Frogg events
 
   private wantsThread(agent: PluginAgentSummary | undefined): agent is PluginAgentSummary {
-    return !!agent && (this.config.threads === "all" || agent.labels?.[ORIGIN_LABEL] === "discord");
+    return !!agent && agent.labels?.[ORIGIN_LABEL] === "discord";
   }
 
   private onAgentEvent(e: PluginAgentEvent): void {
@@ -175,67 +152,7 @@ export class FroggToDiscord {
     }
     if (e.kind === "removed") {
       void this.onRemoved(e.agentId);
-      return;
     }
-    if (e.kind === "timeline" && e.entry) {
-      const held = this.catchingUp?.get(e.agentId);
-      if (held) held.push(e);
-      else this.handleEntry(e.agentId, e.entry, e.cursor);
-    }
-  }
-
-  private handleEntry(agentId: string, entry: PluginTimelineEntry, cursor: string | undefined): void {
-    const last = this.lastSeq.get(agentId);
-    if (last !== undefined && entry.seq <= last) return;
-    this.lastSeq.set(agentId, entry.seq);
-    this.onTimeline(agentId, entry.item);
-    if (cursor && this.threadFor(agentId)) this.state.setCursor(agentId, cursor);
-  }
-
-  /**
-   * Replays what agents with threads did while the bot was offline (from the persisted cursor),
-   * holding live events for those agents until their replay is done.
-   */
-  private async catchUp(): Promise<void> {
-    const ids = [...this.summaries.keys()].filter((id) => this.threadFor(id) && this.state.thread(id)?.cursor);
-    for (const id of ids) this.catchingUp!.set(id, []);
-    for (const id of ids) {
-      try {
-        let cursor: string | null = this.state.thread(id)!.cursor!;
-        let seen = 0;
-        for (;;) {
-          const page = await this.ctx.agents.getTimeline(id, { cursor, limit: 200 });
-          if (page.reset) {
-            // Timeline rebuilt: nothing reliable to replay; resume from its current end.
-            this.lastSeq.delete(id);
-            const latest = await this.ctx.agents.getTimeline(id, { limit: 1 });
-            if (latest.cursor) this.state.setCursor(id, latest.cursor);
-            for (const e of latest.entries) this.lastSeq.set(id, e.seq);
-            break;
-          }
-          for (const entry of page.entries) this.handleEntry(id, entry, undefined);
-          if (page.cursor) {
-            cursor = page.cursor;
-            this.state.setCursor(id, page.cursor);
-          }
-          seen += page.entries.length;
-          if (!page.hasMore || seen >= CATCH_UP_LIMIT || !page.entries.length) break;
-        }
-      } catch (err) {
-        this.ctx.log.warn("discord: timeline catch-up failed", { agentId: id, error: String(err) });
-      }
-      const held = this.catchingUp!.get(id) ?? [];
-      this.catchingUp!.delete(id);
-      for (const e of held) if (e.entry) this.handleEntry(id, e.entry, e.cursor);
-      // A replayed turn whose finish happened offline would otherwise stay "Working…".
-      const turn = this.turns.get(id);
-      const status = this.summaries.get(id)?.status;
-      if (turn && !turn.done && status !== "running" && status !== "initializing") {
-        turn.done = status === "error" ? "error" : "finished";
-        this.turnEdits.schedule(turn);
-      }
-    }
-    this.catchingUp = null;
   }
 
   private async onRemoteControlChange(enabled: boolean): Promise<void> {
@@ -243,7 +160,7 @@ export class FroggToDiscord {
     for (const [key, p] of this.state.allPermissions()) {
       if (!p.request) continue;
       const agent = this.summaries.get(p.agentId) ?? null;
-      const m = permissionMessage({ request: p.request, agent, key, mentionUserIds: [], remoteControl: enabled });
+      const m = permissionMessage({ request: p.request, agent, key, remoteControl: enabled });
       await this.editMessage(p.channelId, p.messageId, {
         content: m.content,
         components: m.components as MessageEditOptions["components"],
@@ -253,42 +170,8 @@ export class FroggToDiscord {
     if (enabled && this.ctx.permissions) await this.syncPermissions();
   }
 
-  private onTimeline(agentId: string, item: PluginTimelineEntry["item"]): void {
-    if (!this.threadFor(agentId)) {
-      const agent = this.summaries.get(agentId);
-      if (!(this.wantsThread(agent) && item.type === "user_message")) return;
-      void this.ensureThread(agent);
-    }
-    if (item.type === "user_message") {
-      const prev = this.turns.get(agentId);
-      if (prev && !prev.done) {
-        prev.done = "canceled";
-        this.turnEdits.schedule(prev);
-      }
-      const turn: Turn = { agentId, messageId: null, prompt: item.text, tools: new Map() };
-      this.turns.set(agentId, turn);
-      this.turnEdits.schedule(turn);
-      return;
-    }
-    if (item.type === "tool_call" && this.config.showToolCalls) {
-      const turn = this.currentTurn(agentId);
-      turn.tools.set(item.callId, { name: item.name, status: item.status, ...(item.summary ? { summary: item.summary } : {}) });
-      this.turnEdits.schedule(turn);
-    }
-  }
-
-  private currentTurn(agentId: string): Turn {
-    let turn = this.turns.get(agentId);
-    if (!turn || turn.done) {
-      turn = { agentId, messageId: null, prompt: null, tools: new Map() };
-      this.turns.set(agentId, turn);
-    }
-    return turn;
-  }
-
   private async onAttention(e: PluginAttentionEvent): Promise<void> {
     this.summaries.set(e.agentId, e.agent);
-    const ping = !e.clientActive || this.config.alertWhenAppActive ? this.config.mentionUserIds : [];
     const thread = this.threadFor(e.agentId) ? this.state.thread(e.agentId)! : await this.ensureThreadIfWanted(e.agent);
     if (!thread) return;
 
@@ -296,19 +179,14 @@ export class FroggToDiscord {
       // With agent.permissions the request itself is posted (with buttons) by onPermissionRequest.
       if (!this.ctx.permissions) {
         await this.post(e.agentId, {
-          content: `${mentions(ping)} ✋ **${e.agent.title ?? "Agent"}** is waiting for permission. Answer it in Frogg.`.trim(),
-          allowedUserMentions: [...ping],
+          content: `✋ **${e.agent.title ?? "Agent"}** is waiting for permission. Answer it in Frogg.`,
+          allowedUserMentions: [],
         });
       }
       this.statusEdits.schedule(e.agentId);
       return;
     }
 
-    const turn = this.turns.get(e.agentId);
-    if (turn && !turn.done) {
-      turn.done = e.reason === "error" ? "error" : "finished";
-      this.turnEdits.schedule(turn);
-    }
     const [diff, answer] = await Promise.all([
       this.ctx.agents.getDiffStat(e.agentId).catch(() => null),
       e.message !== null
@@ -316,7 +194,7 @@ export class FroggToDiscord {
         : this.ctx.agents.getLastAssistantMessage(e.agentId).catch(() => null),
     ]);
     this.diffs.set(e.agentId, diff);
-    await this.post(e.agentId, finalAnswer({ event: e, answer, diff, mentionUserIds: ping }));
+    await this.post(e.agentId, finalAnswer({ event: e, answer, diff }));
     this.statusEdits.schedule(e.agentId);
   }
 
@@ -324,7 +202,6 @@ export class FroggToDiscord {
     const t = this.threadFor(agentId) ? this.state.thread(agentId) : undefined;
     const summary = this.summaries.get(agentId);
     this.summaries.delete(agentId);
-    this.turns.delete(agentId);
     if (!t) return;
     try {
       if (summary) {
@@ -352,7 +229,6 @@ export class FroggToDiscord {
       request: r,
       agent,
       key,
-      mentionUserIds: this.config.mentionUserIds,
       remoteControl: remoteControlEnabled(this.ctx.host),
     });
     const sent = await this.post(r.agentId, message);
@@ -500,25 +376,6 @@ export class FroggToDiscord {
       if (code === UNKNOWN_MESSAGE || code === UNKNOWN_CHANNEL) this.state.deleteThread(agentId);
       else throw err;
     }
-  }
-
-  private async renderTurn(turn: Turn): Promise<void> {
-    if (!this.threadFor(turn.agentId)) return;
-    const content = turnProgress({
-      prompt: turn.prompt,
-      tools: [...turn.tools.values()],
-      showTools: this.config.showToolCalls,
-      ...(turn.done ? { done: turn.done } : {}),
-    });
-    if (!turn.messageId) {
-      // A turn with nothing to show yet stays silent until it has a prompt or a tool call.
-      if (!turn.prompt && turn.tools.size === 0) return;
-      const sent = await this.post(turn.agentId, { content, allowedUserMentions: [] });
-      turn.messageId = sent?.messageId ?? null;
-      return;
-    }
-    const t = this.state.thread(turn.agentId)!;
-    await this.editMessage(t.threadId, turn.messageId, { content, allowedMentions: { parse: [] } });
   }
 
   private async renderPresence(): Promise<void> {

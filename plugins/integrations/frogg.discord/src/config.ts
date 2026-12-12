@@ -7,21 +7,14 @@ export type ArchiveMinutes = (typeof ARCHIVE_MINUTES)[number];
 export interface DiscordConfig {
   botToken: string;
   guildId: string;
-  /** Text or forum channel that gets one thread per agent. */
+  /** Text or forum channel for the threads of agents started from Discord. */
   channelId: string;
   /** Discord user ids allowed to run commands and press buttons. Empty denies everyone. */
   allowedUserIds: ReadonlySet<string>;
   /** Further channels (and their threads) where commands are accepted. */
   extraChannelIds: ReadonlySet<string>;
-  /** Users pinged on alerts. */
-  mentionUserIds: readonly string[];
-  /** "all": every agent that starts running gets a thread. "discord": only agents started from Discord. */
-  threads: "all" | "discord";
-  /** Alert even while a Frogg app is in active use (push notifications are suppressed then). */
-  alertWhenAppActive: boolean;
   /** Forward plain messages in agent threads (needs the Message Content intent). */
   readThreadMessages: boolean;
-  showToolCalls: boolean;
   presence: boolean;
   /** Let agents on this host list and read the configured channels (read-only agent tools). */
   agentTools: boolean;
@@ -72,11 +65,7 @@ export function readConfig(raw: Record<string, unknown>): ConfigResult {
       channelId,
       allowedUserIds: new Set(allowedUserIds),
       extraChannelIds: new Set(parseIdList(raw.extraChannelIds)),
-      mentionUserIds: parseIdList(raw.mentionUserIds),
-      threads: raw.threads === "discord" ? "discord" : "all",
-      alertWhenAppActive: bool(raw.alertWhenAppActive, false),
       readThreadMessages: bool(raw.readThreadMessages, false),
-      showToolCalls: bool(raw.showToolCalls, true),
       presence: bool(raw.presence, true),
       agentTools: bool(raw.agentTools, true),
       archiveMinutes: (ARCHIVE_MINUTES as readonly number[]).includes(archive)

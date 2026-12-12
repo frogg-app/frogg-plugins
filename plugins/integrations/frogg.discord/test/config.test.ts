@@ -23,10 +23,7 @@ test("readConfig applies safe defaults", () => {
   assert.ok(r.ok);
   const c = r.config;
   assert.equal(c.botToken, "t");
-  assert.equal(c.threads, "all");
-  assert.equal(c.alertWhenAppActive, false);
   assert.equal(c.readThreadMessages, false);
-  assert.equal(c.showToolCalls, true);
   assert.equal(c.archiveMinutes, 1440);
   assert.deepEqual([...c.allowedUserIds], [C]);
 });
@@ -34,11 +31,10 @@ test("readConfig applies safe defaults", () => {
 test("readConfig parses select values from strings", () => {
   const r = readConfig({
     botToken: "t", guildId: A, channelId: B, allowedUserIds: C,
-    threadArchiveMinutes: "10080", threads: "discord", readThreadMessages: true,
+    threadArchiveMinutes: "10080", readThreadMessages: true,
   });
   assert.ok(r.ok);
   assert.equal(r.config.archiveMinutes, 10080);
-  assert.equal(r.config.threads, "discord");
   assert.equal(r.config.readThreadMessages, true);
   const bad = readConfig({ botToken: "t", guildId: A, channelId: B, allowedUserIds: C, threadArchiveMinutes: "7" });
   assert.ok(bad.ok);

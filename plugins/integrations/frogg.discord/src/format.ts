@@ -11,7 +11,6 @@ import type {
 
 export const MESSAGE_LIMIT = 2000;
 /** Final answers longer than this go out as a preview plus a .md attachment. */
-export const INLINE_ANSWER_LIMIT = 1800;
 export const THREAD_NAME_LIMIT = 100;
 
 const COLORS = {
@@ -159,54 +158,8 @@ export function statusEmbed(agent: PluginAgentSummary, diff?: PluginDiffStat | n
   };
 }
 
-export interface ToolLine {
-  name: string;
-  status: "running" | "completed" | "failed" | "canceled";
-  summary?: string;
-}
-
-const TOOL_ICON: Record<ToolLine["status"], string> = {
-  running: "▸",
-  completed: "✓",
-  failed: "✗",
-  canceled: "–",
-};
-
-/** A turn's progress message: the prompt, then the latest tool calls. Fits one message. */
-export function turnProgress(input: {
-  prompt: string | null;
-  tools: readonly ToolLine[];
-  showTools: boolean;
-  done?: "finished" | "error" | "canceled";
-  maxTools?: number;
-}): string {
-  const lines: string[] = [];
-  if (input.prompt) lines.push(`**Prompt:** ${truncate(sanitize(oneLine(input.prompt)), 300)}`);
-  if (input.showTools && input.tools.length) {
-    const max = input.maxTools ?? 12;
-    const hidden = input.tools.length - max;
-    if (hidden > 0) lines.push(`-# …${hidden} earlier tool calls`);
-    for (const t of input.tools.slice(-max)) {
-      const gist = t.summary ? ` \`${truncate(oneLine(t.summary).replace(/`/g, "'"), 90)}\`` : "";
-      lines.push(`${TOOL_ICON[t.status]} ${t.name}${gist}`);
-    }
-  }
-  if (input.done) {
-    const n = input.tools.length;
-    const label = { finished: "Done", error: "Stopped on an error", canceled: "Canceled" }[input.done];
-    lines.push(`-# ${label}${n ? ` · ${n} tool call${n === 1 ? "" : "s"}` : ""}`);
-  } else {
-    lines.push("-# Working…");
-  }
-  return truncate(lines.join("\n"), MESSAGE_LIMIT);
-}
-
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
-}
-
-export function mentions(userIds: readonly string[]): string {
-  return userIds.map((id) => `<@${id}>`).join(" ");
 }
 
 export interface OutgoingMessage {
@@ -219,33 +172,36 @@ export interface OutgoingMessage {
   allowedUserMentions: string[];
 }
 
-/** Alert for a finished or failed turn: who to ping, the answer, and the diff. */
+/** Most characters of the answer shown inline; the rest is attached. */
+export const ANSWER_GIST_LIMIT = 300;
+
+/**
+ * A finished or failed turn, kept short: the outcome, the diff, and the answer's first paragraph.
+ * A longer answer is attached as a file. Nobody is mentioned: a reply in a thread already
+ * notifies the people in it.
+ */
 export function finalAnswer(input: {
   event: Pick<PluginAttentionEvent, "reason" | "agent">;
   answer: string | null;
   diff: PluginDiffStat | null;
-  mentionUserIds: readonly string[];
 }): OutgoingMessage {
   const { event, answer, diff } = input;
-  const ping = mentions(input.mentionUserIds);
   const head =
     event.reason === "error"
       ? `❌ **${sanitize(agentTitle(event.agent))}** stopped on an error`
       : `✅ **${sanitize(agentTitle(event.agent))}** finished`;
   const diffText = formatDiff(diff);
-  const header = [ping, head, diffText ? `· ${diffText}` : ""].filter(Boolean).join(" ");
+  const header = diffText ? `${head} · ${diffText}` : head;
   const body = answer?.trim() ? sanitize(answer.trim()) : event.reason === "error" && event.agent.lastError
     ? sanitize(event.agent.lastError)
     : "";
-  const base = { allowedUserMentions: [...input.mentionUserIds] };
+  const base = { allowedUserMentions: [] };
   if (!body) return { ...base, content: header };
-  if (header.length + 2 + body.length <= INLINE_ANSWER_LIMIT) {
-    return { ...base, content: `${header}\n\n${body}` };
-  }
-  const previewBudget = Math.max(200, INLINE_ANSWER_LIMIT - header.length - 60);
+  const gist = truncate(body.split(/\n\s*\n/)[0]!.trim(), ANSWER_GIST_LIMIT);
+  if (gist === body) return { ...base, content: `${header}\n${body}` };
   return {
     ...base,
-    content: `${header}\n\n${truncate(body, previewBudget)}\n-# Full answer attached.`,
+    content: `${header}\n${gist}\n-# Full answer attached.`,
     file: { name: `answer-${shortId(event.agent.id)}.md`, text: body },
   };
 }
@@ -283,7 +239,7 @@ export function parsePermissionCustomId(
   return { decision: decision as PluginPermissionDecision, key };
 }
 
-/** Label set on agents started from Discord, so threads="discord" mode can follow them. */
+/** Label set on agents started from Discord; only these get a thread. */
 export const ORIGIN_LABEL = "discord.origin";
 
 export function permissionButtons(key: string, canAlways: boolean): ActionRow[] {
@@ -301,14 +257,13 @@ export function permissionMessage(input: {
   request: PluginPermissionRequest;
   agent: Pick<PluginAgentSummary, "id" | "title"> | null;
   key: string;
-  mentionUserIds: readonly string[];
   remoteControl: boolean;
 }): OutgoingMessage {
   const { request } = input;
   const who = input.agent ? `**${sanitize(agentTitle(input.agent))}**` : "An agent";
   const what = request.title?.trim() || request.name;
   const lines = [
-    [mentions(input.mentionUserIds), `✋ ${who} wants to use **${sanitize(what)}**`].filter(Boolean).join(" "),
+    `✋ ${who} wants to use **${sanitize(what)}**`,
   ];
   if (request.description) lines.push(truncate(sanitize(request.description), 400));
   if (request.inputPreview) {
@@ -320,7 +275,7 @@ export function permissionMessage(input: {
   return {
     content: truncate(lines.join("\n"), MESSAGE_LIMIT),
     components: input.remoteControl ? permissionButtons(input.key, request.canAlways) : [],
-    allowedUserMentions: [...input.mentionUserIds],
+    allowedUserMentions: [],
   };
 }
 

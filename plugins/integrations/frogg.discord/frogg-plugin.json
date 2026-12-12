@@ -4,10 +4,12 @@
   "version": "0.1.3",
   "apiVersion": 2,
   "scope": "daemon",
-  "description": "A Discord thread per agent with live status, final answers and diff stats; alerts; Approve/Deny buttons for permission requests; and /frogg slash commands to start, stop and message agents. Agents on the host get read-only tools for the configured channels' history.",
+  "description": "A thread for each agent started from Discord, with a status card and a short finished message; Approve/Deny buttons for permission requests; and /frogg slash commands to start, stop and message agents. Agents on the host get read-only tools for the configured channels' history.",
   "author": "Frogg",
   "homepage": "https://frogg.app/docs/",
-  "entry": { "daemon": "dist/daemon.js" },
+  "entry": {
+    "daemon": "dist/daemon.js"
+  },
   "capabilities": [
     "network",
     "process.spawn",
@@ -24,9 +26,19 @@
   ],
   "contributes": {
     "commands": [
-      { "id": "discord.reconnect", "title": "Discord: reconnect", "description": "Reconnect the Discord bot with the current settings" }
+      {
+        "id": "discord.reconnect",
+        "title": "Discord: reconnect",
+        "description": "Reconnect the Discord bot with the current settings"
+      }
     ],
-    "panels": [{ "id": "discord", "title": "Discord", "kind": "markdown" }],
+    "panels": [
+      {
+        "id": "discord",
+        "title": "Discord",
+        "kind": "markdown"
+      }
+    ],
     "agentTools": [
       {
         "id": "list_channels",
@@ -40,10 +52,24 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "channelId": { "type": "string", "description": "Channel or thread id from list_channels; defaults to the agents channel" },
-            "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Messages to return (default 50)" },
-            "before": { "type": "string", "description": "Only messages older than this message id" },
-            "after": { "type": "string", "description": "Only messages newer than this message id" }
+            "channelId": {
+              "type": "string",
+              "description": "Channel or thread id from list_channels; defaults to the agents channel"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Messages to return (default 50)"
+            },
+            "before": {
+              "type": "string",
+              "description": "Only messages older than this message id"
+            },
+            "after": {
+              "type": "string",
+              "description": "Only messages newer than this message id"
+            }
           },
           "additionalProperties": false
         }
@@ -69,7 +95,7 @@
         "title": "Agents channel ID",
         "type": "string",
         "required": true,
-        "description": "Text or forum channel that gets one thread per agent. Commands work here and in its threads."
+        "description": "Text or forum channel for Discord conversations. Agents started from Discord get a thread here; commands work here and in its threads."
       },
       {
         "key": "allowedUserIds",
@@ -85,41 +111,11 @@
         "description": "Comma-separated channels (besides the agents channel) where /frogg is accepted."
       },
       {
-        "key": "mentionUserIds",
-        "title": "Ping on alerts",
-        "type": "string",
-        "description": "Comma-separated user IDs pinged when an agent finishes, errors or asks for permission."
-      },
-      {
-        "key": "threads",
-        "title": "Open a thread for",
-        "type": "select",
-        "default": "all",
-        "options": [
-          { "value": "all", "label": "Every agent that runs" },
-          { "value": "discord", "label": "Only agents started from Discord" }
-        ]
-      },
-      {
-        "key": "alertWhenAppActive",
-        "title": "Ping even while I'm in the app",
-        "type": "boolean",
-        "default": false,
-        "description": "Off: like push notifications, no ping while a Frogg app is in active use (the thread still updates)."
-      },
-      {
         "key": "readThreadMessages",
         "title": "Read thread messages",
         "type": "boolean",
         "default": false,
         "description": "Forward plain messages in an agent's thread to the agent. Needs the privileged Message Content intent; otherwise use /frogg reply."
-      },
-      {
-        "key": "showToolCalls",
-        "title": "Show tool calls",
-        "type": "boolean",
-        "default": true,
-        "description": "List each turn's tool calls in its progress message."
       },
       {
         "key": "agentTools",
@@ -140,10 +136,22 @@
         "type": "select",
         "default": "1440",
         "options": [
-          { "value": "60", "label": "1 hour" },
-          { "value": "1440", "label": "1 day" },
-          { "value": "4320", "label": "3 days" },
-          { "value": "10080", "label": "1 week" }
+          {
+            "value": "60",
+            "label": "1 hour"
+          },
+          {
+            "value": "1440",
+            "label": "1 day"
+          },
+          {
+            "value": "4320",
+            "label": "3 days"
+          },
+          {
+            "value": "10080",
+            "label": "1 week"
+          }
         ]
       },
       {

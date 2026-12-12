@@ -1,20 +1,18 @@
 # Discord (`frogg.discord`)
 
-Mirrors a Frogg host's agents into a Discord server and, once you allow it, lets you drive
-them from there. Daemon plugin, Plugins API v2. The bot only makes outbound connections
+Lets you start and talk to Frogg agents from a Discord server. It does not mirror Frogg
+sessions into Discord: only agents started from Discord get a thread. Daemon plugin, Plugins API v2. The bot only makes outbound connections
 (Discord Gateway WebSocket + REST), so a host behind NAT needs no open port or public URL.
 
 ## What it does
 
-- **A thread per agent** in one text or forum channel. Its first message is a status card
-  (status, provider and model, branch, diff stats, usage, PR link), edited in place.
-- **Turn progress:** each prompt gets one message listing its tool calls as they run, edited
-  as the turn goes. Turn **Show tool calls** off to keep just the prompt.
-- **Final answers** posted when an agent finishes or errors, with `+added −removed`. Answers
-  too long for a message come as a preview plus an `answer-<id>.md` attachment.
-- **Alerts:** the users in **Ping on alerts** are mentioned when an agent finishes, errors or
-  asks for permission. Like push notifications, there's no ping while a Frogg app is in active
-  use, unless **Ping even while I'm in the app** is on. The thread updates either way.
+- **A thread for each agent started from Discord** (`/frogg new`), in one text or forum
+  channel. Its first message is a status card (status, provider and model, branch, diff stats,
+  usage, PR link), edited in place. Agents started anywhere else never appear in Discord.
+- **A short finished message** when such an agent finishes or errors: the outcome,
+  `+added −removed`, and the answer's first paragraph. Anything longer comes as an
+  `answer-<id>.md` attachment. No prompts and no tool-call logs are posted.
+- **No pings.** Nothing mentions anyone: a reply in a thread already notifies the people in it.
 - **Approve / Deny / Always buttons** on permission requests, showing how long ago each was
   asked. Always only appears when the provider offers a standing rule. Requests answered in
   Frogg first get closed in Discord.
@@ -89,8 +87,8 @@ In Discord, go to **User Settings → Advanced** and turn on **Developer Mode**.
 to **Copy ID** on:
 
 - the server (**Server ID**);
-- the channel agents should live in (**Agents channel ID**). Use a text channel for plain
-  threads or a forum channel for one post per agent;
+- the channel for Discord conversations (**Agents channel ID**). Use a text channel for plain
+  threads or a forum channel for one post per conversation;
 - each person allowed to drive Frogg (**Allowed Discord user IDs**, comma-separated).
 
 ### 3. Install and configure
@@ -119,14 +117,10 @@ Command Center forces it.
 |---|---|---|---|
 | `botToken` | secret | required | Bot token |
 | `guildId` | string | required | The one server this host is bound to |
-| `channelId` | string | required | Text or forum channel for agent threads |
+| `channelId` | string | required | Text or forum channel for Discord-started agents' threads |
 | `allowedUserIds` | string | required | Comma-separated user IDs allowed to drive Frogg |
 | `extraChannelIds` | string | empty | More channels where `/frogg` is accepted |
-| `mentionUserIds` | string | empty | Users pinged on alerts |
-| `threads` | select | `all` | `all`: every agent that runs; `discord`: only agents started from Discord |
-| `alertWhenAppActive` | boolean | `false` | Ping even while a Frogg app is in active use |
 | `readThreadMessages` | boolean | `false` | Forward plain thread messages (needs Message Content intent) |
-| `showToolCalls` | boolean | `true` | List tool calls in turn progress messages |
 | `presence` | boolean | `true` | Show the agent count as the bot's status |
 | `threadArchiveMinutes` | select | `1440` | Discord's auto-archive for idle threads (60, 1440, 4320, 10080) |
 
@@ -146,16 +140,16 @@ read message text from the Gateway.
 
 ## Rate limits
 
-Status cards and turn progress messages are debounced per message: at most one edit every
+Status cards are debounced per message: at most one edit every
 2–2.5 seconds, and never more than 6–8 seconds behind. Bot status updates are debounced to
 10–30 seconds. discord.js queues anything Discord still rate-limits. Threads are never renamed
 (Discord allows two renames per thread per 10 minutes), so status lives in the card.
 
 ## State
 
-`<dataDir>/state.json` maps agents to their thread, status message and timeline cursor, and
-pending permission buttons to their requests. After a restart the bot keeps editing the same
-threads and replays up to 500 timeline entries per agent from where it left off. It closes
+`<dataDir>/state.json` maps agents to their thread and status message, and pending permission
+buttons to their requests. After a restart the bot keeps editing the same threads, and forgets
+any thread recorded for an agent that wasn't started from Discord. It closes
 permission messages that were answered while it was offline and posts any it missed. Deleting
 a thread or its status message by hand makes the plugin forget it, and a new thread opens on
 the agent's next activity.

@@ -5,7 +5,7 @@ import {
   agentList,
   finalAnswer,
   hostStatus,
-  INLINE_ANSWER_LIMIT,
+  ANSWER_GIST_LIMIT,
   invitePermissions,
   inviteUrl,
   MESSAGE_LIMIT,
@@ -21,7 +21,6 @@ import {
   statusEmbed,
   threadName,
   truncate,
-  turnProgress,
 } from "../src/format.ts";
 
 const agent = (over: Partial<PluginAgentSummary> = {}): PluginAgentSummary => ({
@@ -71,33 +70,23 @@ test("statusEmbed flags waiting-for-permission over running", () => {
   assert.equal(e.fields?.[0]?.value, "🔄 Waiting for permission");
 });
 
-test("turnProgress lists the latest tools and stays under the message limit", () => {
-  const tools = Array.from({ length: 40 }, (_, i) => ({ name: "Bash", status: "completed" as const, summary: `cmd ${i} ${"z".repeat(200)}` }));
-  const text = turnProgress({ prompt: "p".repeat(5000), tools, showTools: true, done: "finished" });
-  assert.ok(text.length <= MESSAGE_LIMIT);
-  assert.match(text, /…28 earlier tool calls/);
-  assert.match(text, /Done · 40 tool calls/);
-  const quiet = turnProgress({ prompt: "hi", tools, showTools: false });
-  assert.ok(!quiet.includes("Bash"));
-  assert.match(quiet, /Working…/);
-});
-
-test("finalAnswer inlines short answers and attaches long ones", () => {
-  const short = finalAnswer({ event: { reason: "finished", agent: agent() }, answer: "All done.", diff: { additions: 1, deletions: 0 }, mentionUserIds: ["111"] });
-  assert.match(short.content, /^<@111> ✅ \*\*Fix login\*\* finished · \+1 −0\n\nAll done\.$/);
+test("finalAnswer is short, mentions nobody, and attaches anything past the first paragraph", () => {
+  const short = finalAnswer({ event: { reason: "finished", agent: agent() }, answer: "All done.", diff: { additions: 1, deletions: 0 } });
+  assert.match(short.content, /^✅ \*\*Fix login\*\* finished · \+1 −0\nAll done\.$/);
   assert.equal(short.file, undefined);
-  assert.deepEqual(short.allowedUserMentions, ["111"]);
+  assert.deepEqual(short.allowedUserMentions, []);
 
-  const body = "line\n".repeat(1000);
-  const long = finalAnswer({ event: { reason: "finished", agent: agent() }, answer: body, diff: null, mentionUserIds: [] });
-  assert.ok(long.content.length <= INLINE_ANSWER_LIMIT);
+  const body = "Fixed the login race.\n\n- " + "detail\n- ".repeat(500);
+  const long = finalAnswer({ event: { reason: "finished", agent: agent() }, answer: body, diff: null });
+  assert.match(long.content, /^✅ \*\*Fix login\*\* finished\nFixed the login race\.\n-# Full answer attached\.$/);
+  assert.ok(long.content.length <= ANSWER_GIST_LIMIT + 100);
   assert.equal(long.file?.text, body.trim());
   assert.match(long.file?.name ?? "", /^answer-01234567\.md$/);
 });
 
 test("finalAnswer for an error falls back to lastError", () => {
-  const m = finalAnswer({ event: { reason: "error", agent: agent({ status: "error", lastError: "boom" }) }, answer: null, diff: null, mentionUserIds: [] });
-  assert.match(m.content, /stopped on an error\n\nboom$/);
+  const m = finalAnswer({ event: { reason: "error", agent: agent({ status: "error", lastError: "boom" }) }, answer: null, diff: null });
+  assert.match(m.content, /stopped on an error\nboom$/);
 });
 
 test("permission custom ids round-trip and fit in 100 chars", () => {
@@ -115,15 +104,15 @@ const request: PluginPermissionRequest = {
 };
 
 test("permissionMessage offers Always only when the provider allows it", () => {
-  const m = permissionMessage({ request, agent: agent(), key: "k", mentionUserIds: ["111"], remoteControl: true });
+  const m = permissionMessage({ request, agent: agent(), key: "k", remoteControl: true });
   assert.deepEqual(m.components?.[0]?.components.map((b) => b.label), ["Approve", "Deny"]);
-  const m2 = permissionMessage({ request: { ...request, canAlways: true }, agent: agent(), key: "k", mentionUserIds: [], remoteControl: true });
+  const m2 = permissionMessage({ request: { ...request, canAlways: true }, agent: agent(), key: "k", remoteControl: true });
   assert.equal(m2.components?.[0]?.components.length, 3);
   assert.ok(!m.content.includes("```x```"), "fences in the preview are neutralised");
 });
 
 test("permissionMessage drops buttons when remote control is off", () => {
-  const m = permissionMessage({ request, agent: agent(), key: "k", mentionUserIds: [], remoteControl: false });
+  const m = permissionMessage({ request, agent: agent(), key: "k", remoteControl: false });
   assert.deepEqual(m.components, []);
   assert.match(m.content, /answer in Frogg/);
 });
@@ -174,17 +163,17 @@ test("invite URL requests bot + commands scopes and thread permissions", () => {
 test("permissionMessage shows request age when the host knows it", () => {
   const m = permissionMessage({
     request: { ...request, requestedAt: "2026-10-12T10:00:00.000Z" },
-    agent: agent(), key: "k", mentionUserIds: [], remoteControl: true,
+    agent: agent(), key: "k", remoteControl: true,
   });
   assert.match(m.content, /Requested <t:1791799200:R>/);
-  const noTime = permissionMessage({ request, agent: agent(), key: "k", mentionUserIds: [], remoteControl: true });
+  const noTime = permissionMessage({ request, agent: agent(), key: "k", remoteControl: true });
   assert.ok(!noTime.content.includes("Requested"));
 });
 
 test("permissionButtons matches the message's buttons for re-rendering", () => {
   assert.deepEqual(
     permissionButtons("k", true),
-    permissionMessage({ request: { ...request, canAlways: true }, agent: agent(), key: "k", mentionUserIds: [], remoteControl: true }).components,
+    permissionMessage({ request: { ...request, canAlways: true }, agent: agent(), key: "k", remoteControl: true }).components,
   );
   assert.equal(ORIGIN_LABEL, "discord.origin");
 });

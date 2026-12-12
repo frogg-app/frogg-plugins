@@ -195,7 +195,7 @@ function panelMarkdown(phase: Phase, config: DiscordConfig | null, ctx: PluginCo
   if (config) {
     lines.push(
       "",
-      `Allowlisted users: ${config.allowedUserIds.size} · Threads: ${config.threads === "all" ? "every agent" : "agents started from Discord"}`,
+      `Allowlisted users: ${config.allowedUserIds.size}`,
     );
   }
   if (listener.status !== "off") {
