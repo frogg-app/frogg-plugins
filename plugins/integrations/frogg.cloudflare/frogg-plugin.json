@@ -1,0 +1,228 @@
+{
+  "id": "frogg.cloudflare",
+  "name": "Cloudflare",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Cloudflare for Frogg: share a workspace's dev server or files through a Cloudflare Tunnel (quick or named), deploy Pages and Workers from a workspace, manage DNS records, and get traffic and error summaries with alerts. Agents get tools to open tunnels, deploy and read DNS and analytics.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": [
+    "network",
+    "process.spawn",
+    "filesystem.workspace",
+    "settings.store",
+    "ui.contribute",
+    "rpc",
+    "agent.read",
+    "workspaces.read"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "cloudflare.verify", "title": "Cloudflare: check API token", "description": "Verify the token and list the zones and accounts it can reach" },
+      { "id": "cloudflare.refresh", "title": "Cloudflare: refresh", "description": "Reload deployments, zones and analytics, and check alerts now" },
+      { "id": "cloudflare.tunnels.close-all", "title": "Cloudflare: close all tunnels" }
+    ],
+    "sessionActions": [
+      { "id": "cloudflare.expose-dev-server", "title": "Share dev server via Cloudflare Tunnel", "icon": "globe" },
+      { "id": "cloudflare.share-preview", "title": "Share workspace files via Cloudflare Tunnel", "icon": "share" },
+      { "id": "cloudflare.deploy", "title": "Deploy to Cloudflare", "icon": "rocket" }
+    ],
+    "panels": [{ "id": "cloudflare", "title": "Cloudflare", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "tunnel_open",
+        "title": "Open a Cloudflare tunnel",
+        "description": "Expose a local dev server (port) or a directory of static files in your workspace at a public https URL through Cloudflare Tunnel. Returns the URL. Reuses an open tunnel for the same target. Give either port or path.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Local port of a running dev server" },
+            "path": { "type": "string", "description": "Directory to serve as static files, relative to your workspace (e.g. dist)" },
+            "subdomain": { "type": "string", "description": "Named tunnels only: label under the configured tunnel domain" }
+          },
+          "additionalProperties": false
+        }
+      },
+      { "id": "tunnel_list", "title": "List Cloudflare tunnels", "description": "Open tunnels on this host with their public URLs, targets and owning agent." },
+      {
+        "id": "tunnel_close",
+        "title": "Close a Cloudflare tunnel",
+        "description": "Close a tunnel you opened, by id from tunnel_list.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "id": { "type": "string" } },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deploy",
+        "title": "Deploy to Cloudflare Pages or Workers",
+        "description": "Deploy from your workspace with wrangler. kind=pages uploads a built directory to a Pages project; kind=worker runs `wrangler deploy` using the workspace's wrangler config. Returns the deployment URL. Refused unless the host owner allows agent deploys.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "enum": ["pages", "worker"] },
+            "path": { "type": "string", "description": "pages: built directory relative to the workspace (default: the Pages output dir setting)" },
+            "project": { "type": "string", "description": "pages: project name (default: the Pages project setting)" },
+            "branch": { "type": "string", "description": "pages: branch for a preview deployment; omit for the production branch" }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        }
+      },
+      { "id": "deployments", "title": "Recent Cloudflare deployments", "description": "Latest Pages deployments and Worker scripts on the account, with status and URLs." },
+      { "id": "dns_list", "title": "List DNS records", "description": "Zones the token can reach, or the DNS records of one zone (by name or id).",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "zone": { "type": "string", "description": "Zone name (example.com) or id; omit to list zones" } },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "dns_write",
+        "title": "Create, update or delete a DNS record",
+        "description": "Change a DNS record in a zone. Refused unless the host owner allows agent DNS changes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "zone": { "type": "string" },
+            "action": { "type": "string", "enum": ["create", "update", "delete"] },
+            "id": { "type": "string", "description": "Record id for update and delete" },
+            "type": { "type": "string", "description": "A, AAAA, CNAME, TXT, MX, ..." },
+            "name": { "type": "string" },
+            "content": { "type": "string" },
+            "ttl": { "type": "integer", "description": "Seconds; 1 means automatic" },
+            "proxied": { "type": "boolean" }
+          },
+          "required": ["zone", "action"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "analytics",
+        "title": "Cloudflare traffic and error summary",
+        "description": "Requests, 4xx/5xx rates, bandwidth and threats for a zone, plus Worker invocations and errors, over the last 24 hours (or `hours`).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "zone": { "type": "string", "description": "Zone name or id; omit for every monitored zone" },
+            "hours": { "type": "integer", "minimum": 1, "maximum": 72 }
+          },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "apiToken",
+        "title": "API token",
+        "type": "secret",
+        "required": true,
+        "description": "dash.cloudflare.com → My Profile → API Tokens → Create Token. Grant only what you use; the README lists the permission per feature."
+      },
+      {
+        "key": "accountId",
+        "title": "Account ID",
+        "type": "string",
+        "description": "Needed for named tunnels, Pages, Workers and Worker analytics. Empty: the first account the token can see."
+      },
+      {
+        "key": "tunnelMode",
+        "title": "Tunnel type",
+        "type": "select",
+        "default": "quick",
+        "options": [
+          { "value": "quick", "label": "Quick tunnel (random trycloudflare.com URL, no account)" },
+          { "value": "named", "label": "Named tunnel on my domain" }
+        ]
+      },
+      {
+        "key": "tunnelDomain",
+        "title": "Tunnel domain",
+        "type": "string",
+        "description": "Named tunnels: a zone on the account, e.g. dev.example.com. Each tunnel gets <label>.<domain>."
+      },
+      {
+        "key": "devServerPort",
+        "title": "Default dev server port",
+        "type": "number",
+        "default": 3000,
+        "description": "Used by the Share dev server session action."
+      },
+      {
+        "key": "pagesProject",
+        "title": "Default Pages project",
+        "type": "string",
+        "description": "Pages project name for deploys that don't name one."
+      },
+      {
+        "key": "pagesOutputDir",
+        "title": "Pages output directory",
+        "type": "string",
+        "default": "dist",
+        "description": "Built directory, relative to the workspace, uploaded by Pages deploys."
+      },
+      {
+        "key": "agentDeploys",
+        "title": "Let agents deploy",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may run Pages and Workers deploys through the deploy tool."
+      },
+      {
+        "key": "agentDnsWrites",
+        "title": "Let agents change DNS",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may create, update and delete DNS records. Reading is always allowed."
+      },
+      {
+        "key": "alertZones",
+        "title": "Monitored zones",
+        "type": "string",
+        "description": "Comma-separated zone names for analytics and alerts. Empty: every zone the token can read."
+      },
+      {
+        "key": "alert5xxPercent",
+        "title": "Alert when 5xx exceeds (%)",
+        "type": "number",
+        "default": 5,
+        "description": "Share of requests in the last hour. 0 turns error alerts off."
+      },
+      {
+        "key": "alertMinRequests",
+        "title": "Ignore hours with fewer requests than",
+        "type": "number",
+        "default": 100
+      },
+      {
+        "key": "alertPollMinutes",
+        "title": "Check analytics every",
+        "type": "select",
+        "default": "15",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "15", "label": "15 minutes" },
+          { "value": "60", "label": "1 hour" }
+        ]
+      },
+      {
+        "key": "cloudflaredPath",
+        "title": "cloudflared path",
+        "type": "string",
+        "description": "Full path to cloudflared if it isn't on PATH."
+      },
+      {
+        "key": "wranglerCommand",
+        "title": "Wrangler command",
+        "type": "string",
+        "default": "npx --yes wrangler@4",
+        "description": "How to run wrangler; double quotes group words. Run in the workspace directory."
+      }
+    ]
+  }
+}
