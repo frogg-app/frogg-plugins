@@ -1,0 +1,123 @@
+{
+  "id": "frogg.slack",
+  "name": "Slack",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Slack for Frogg: post agent status (finished, failed, waiting for permission) to a channel, and give agents tools to read and post in an allowlist of channels and threads. Uses a bot token with the smallest scopes that cover what you turn on.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc", "agent.read"],
+  "contributes": {
+    "commands": [
+      { "id": "slack.verify", "title": "Slack: check bot token", "description": "Call auth.test and report the workspace and bot user" },
+      { "id": "slack.test-notification", "title": "Slack: send a test notification", "description": "Post a test message to the notification channel" }
+    ],
+    "sessionActions": [
+      { "id": "slack.share-summary", "title": "Post summary to Slack", "icon": "send" }
+    ],
+    "panels": [{ "id": "slack", "title": "Slack", "kind": "markdown" }],
+    "agentTools": [
+      { "id": "slack_channels", "title": "List allowed Slack channels", "description": "Channels you may read or post in (the host owner's allowlist), with ids and whether the bot is a member." },
+      {
+        "id": "slack_read",
+        "title": "Read Slack messages",
+        "description": "Recent messages in an allowed channel, or the replies of one thread when thread_ts is given. Newest last.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channel": { "type": "string", "description": "Channel name (#name or name) or id" },
+            "thread_ts": { "type": "string", "description": "Parent message ts to read a thread" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "required": ["channel"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack_post",
+        "title": "Post to Slack",
+        "description": "Post a message (Slack mrkdwn) to an allowed channel, optionally as a thread reply. Refused unless the host owner allows agent posts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channel": { "type": "string" },
+            "text": { "type": "string", "maxLength": 3900 },
+            "thread_ts": { "type": "string", "description": "Reply in this thread" }
+          },
+          "required": ["channel", "text"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack_react",
+        "title": "Add a Slack reaction",
+        "description": "Add an emoji reaction (e.g. eyes, white_check_mark) to a message in an allowed channel. Refused unless the host owner allows agent posts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channel": { "type": "string" },
+            "ts": { "type": "string" },
+            "emoji": { "type": "string" }
+          },
+          "required": ["channel", "ts", "emoji"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "botToken",
+        "title": "Bot token",
+        "type": "secret",
+        "required": true,
+        "description": "xoxb- Bot User OAuth Token from api.slack.com/apps → your app → OAuth & Permissions. The README lists the scope each feature needs."
+      },
+      {
+        "key": "notifyChannel",
+        "title": "Notification channel",
+        "type": "string",
+        "description": "Channel id (C…) or name for agent status messages. Empty: no notifications. Invite the bot to it."
+      },
+      {
+        "key": "notifyOn",
+        "title": "Notify when an agent",
+        "type": "select",
+        "default": "all",
+        "options": [
+          { "value": "all", "label": "Finishes, fails or needs permission" },
+          { "value": "problems", "label": "Fails or needs permission" },
+          { "value": "off", "label": "Never" }
+        ]
+      },
+      {
+        "key": "notifyWhileActive",
+        "title": "Notify while I'm using Frogg",
+        "type": "boolean",
+        "default": false,
+        "description": "Off: skip Slack notifications while a Frogg app is in active use, like push notifications."
+      },
+      {
+        "key": "includeMessage",
+        "title": "Include the agent's last message",
+        "type": "boolean",
+        "default": true,
+        "description": "Adds the first lines of the agent's final reply to finished/failed notifications."
+      },
+      {
+        "key": "agentChannels",
+        "title": "Channels agents may use",
+        "type": "string",
+        "description": "Comma-separated channel names or ids agents can read (and post in, if allowed). Empty: agents get no channel access."
+      },
+      {
+        "key": "agentPosting",
+        "title": "Let agents post",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may post messages and reactions in the allowed channels. Reading is allowed whenever channels are listed."
+      }
+    ]
+  }
+}
