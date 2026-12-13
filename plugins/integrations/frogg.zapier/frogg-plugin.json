@@ -1,0 +1,93 @@
+{
+  "id": "frogg.zapier",
+  "name": "Zapier",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Zapier for Frogg: send agent events (finished, errored, needs permission) and session summaries to your Zaps through Webhooks by Zapier catch hooks, and let agents trigger allowed Zaps with a JSON payload. Optionally lists your Zaps and their on/off state.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc", "agent.read"],
+  "contributes": {
+    "commands": [
+      { "id": "zapier.test", "title": "Zapier: send test event", "description": "Send a test event to the event hook" },
+      { "id": "zapier.verify", "title": "Zapier: check API token", "description": "Verify the optional Workflow API token and count the Zaps it can see" }
+    ],
+    "sessionActions": [
+      { "id": "zapier.send-session", "title": "Send session summary to Zapier", "icon": "send" }
+    ],
+    "panels": [{ "id": "zapier", "title": "Zapier", "kind": "markdown" }],
+    "agentTools": [
+      { "id": "webhook_list", "title": "List Zapier hooks", "description": "Names of the Zapier catch hooks you may trigger with webhook_trigger. URLs are never shown." },
+      {
+        "id": "webhook_trigger",
+        "title": "Trigger a Zap",
+        "description": "POST a JSON payload to a named Zapier catch hook, which starts the Zap behind it. Refused unless the host owner allows agent triggers and the hook is on the allowed list. Payload is at most 64 KB.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "hook": { "type": "string", "description": "Hook name from webhook_list" },
+            "payload": { "type": "object", "description": "JSON object sent as the request body" }
+          },
+          "required": ["hook"],
+          "additionalProperties": false
+        }
+      },
+      { "id": "zaps", "title": "List Zaps", "description": "Your Zaps with title, on/off state and id. Needs the optional Workflow API token." }
+    ],
+    "settings": [
+      {
+        "key": "webhooks",
+        "title": "Catch hooks",
+        "type": "secret",
+        "required": true,
+        "description": "One per line or comma-separated: name=https://hooks.zapier.com/hooks/catch/… (from a Zap whose trigger is Webhooks by Zapier → Catch Hook). Only hooks.zapier.com URLs are accepted."
+      },
+      {
+        "key": "eventHook",
+        "title": "Event hook",
+        "type": "string",
+        "description": "Name of the hook that receives agent events and session summaries. Empty: no events are sent."
+      },
+      {
+        "key": "eventReasons",
+        "title": "Send agent events for",
+        "type": "select",
+        "default": "finished,error",
+        "options": [
+          { "value": "none", "label": "Nothing (session summaries only)" },
+          { "value": "error", "label": "Errors" },
+          { "value": "finished,error", "label": "Finished and errors" },
+          { "value": "finished,error,permission", "label": "Finished, errors and permission requests" }
+        ]
+      },
+      {
+        "key": "includeMessage",
+        "title": "Include the agent's last message",
+        "type": "boolean",
+        "default": false,
+        "description": "Adds the last assistant message (up to 4,000 characters) to events. Off: only title, status, branch and diff size leave this host."
+      },
+      {
+        "key": "agentTriggers",
+        "title": "Let agents trigger Zaps",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may call webhook_trigger on the allowed hooks."
+      },
+      {
+        "key": "agentHooks",
+        "title": "Hooks agents may trigger",
+        "type": "string",
+        "description": "Comma-separated hook names. Empty: none, even with agent triggers on. Use * for every hook."
+      },
+      {
+        "key": "apiToken",
+        "title": "Workflow API token (optional)",
+        "type": "secret",
+        "description": "Zapier Workflow API OAuth access token with the zap scope only, for the zaps tool and panel. Leave empty if you only use catch hooks."
+      }
+    ]
+  }
+}
