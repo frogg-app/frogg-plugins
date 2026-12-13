@@ -1,0 +1,136 @@
+{
+  "id": "frogg.sentry",
+  "name": "Sentry",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Sentry for Frogg: unresolved issues in a panel, alerts for new issues, and agent tools to list issues, read the latest event's stack trace and breadcrumbs, check releases and (if allowed) resolve or assign issues. Works with sentry.io and self-hosted Sentry.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc"],
+  "contributes": {
+    "commands": [
+      { "id": "sentry.verify", "title": "Sentry: check auth token", "description": "Verify the token and list the projects it can reach" },
+      { "id": "sentry.refresh", "title": "Sentry: refresh", "description": "Reload issues and check for new ones now" }
+    ],
+    "panels": [{ "id": "sentry", "title": "Sentry", "kind": "markdown" }],
+    "agentTools": [
+      { "id": "projects", "title": "List Sentry projects", "description": "Projects in the configured Sentry organization, with slugs and platforms." },
+      {
+        "id": "issues",
+        "title": "List Sentry issues",
+        "description": "Search issues in the organization (default: unresolved, last 14 days, configured projects). Returns short ids, titles, event and user counts, and links.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": { "type": "string", "description": "Project slug; omit for the configured projects" },
+            "query": { "type": "string", "description": "Sentry search syntax, e.g. \"is:unresolved level:error release:1.2.0\". Default: is:unresolved" },
+            "environment": { "type": "string" },
+            "period": { "type": "string", "enum": ["1h", "24h", "7d", "14d", "30d", "90d"] },
+            "sort": { "type": "string", "enum": ["date", "new", "freq", "user"] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "issue",
+        "title": "Get a Sentry issue with its latest event",
+        "description": "Issue details plus the latest event: exception type and message, innermost in-app stack frames with source context, tags, request URL and the last breadcrumbs. Use it to locate and fix the bug.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "issue": { "type": "string", "description": "Numeric id, short id (PROJ-1A) or issue URL" } },
+          "required": ["issue"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "issue_update",
+        "title": "Resolve, ignore or assign a Sentry issue",
+        "description": "Change an issue's status and/or assignee. resolve_next_release marks it fixed in the next release. assignTo takes a user email, username, or \"team:slug\"; empty string unassigns. Refused unless the host owner allows agent issue changes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "issue": { "type": "string" },
+            "action": { "type": "string", "enum": ["resolve", "resolve_next_release", "unresolve", "ignore"] },
+            "assignTo": { "type": "string" }
+          },
+          "required": ["issue"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "releases",
+        "title": "Recent Sentry releases",
+        "description": "Latest releases with new-issue counts, for checking whether a deploy introduced errors.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "project": { "type": "string", "description": "Project slug; omit for the configured projects" } },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "authToken",
+        "title": "Auth token",
+        "type": "secret",
+        "required": true,
+        "description": "Sentry → Settings → Account → Personal Tokens (or an internal integration token). Scopes: org:read, project:read, event:read; add event:write only to let agents resolve or assign issues."
+      },
+      {
+        "key": "organization",
+        "title": "Organization slug",
+        "type": "string",
+        "required": true,
+        "description": "From your Sentry URL: <slug>.sentry.io or /organizations/<slug>/."
+      },
+      {
+        "key": "baseUrl",
+        "title": "Sentry URL",
+        "type": "string",
+        "default": "https://sentry.io",
+        "description": "Change for EU data residency (https://de.sentry.io) or self-hosted Sentry."
+      },
+      {
+        "key": "projects",
+        "title": "Projects",
+        "type": "string",
+        "description": "Comma-separated project slugs for the panel, alerts and default searches. Empty: every project the token can see."
+      },
+      {
+        "key": "environment",
+        "title": "Environment",
+        "type": "string",
+        "description": "Default environment filter, e.g. production. Empty: all."
+      },
+      {
+        "key": "agentIssueWrites",
+        "title": "Let agents resolve and assign issues",
+        "type": "boolean",
+        "default": false,
+        "description": "Needs the event:write scope. Reading is always allowed."
+      },
+      {
+        "key": "alertQuery",
+        "title": "Alert on issues matching",
+        "type": "string",
+        "default": "is:unresolved firstSeen:-24h",
+        "description": "Sentry search; you get a notification when a new issue matches."
+      },
+      {
+        "key": "alertPollMinutes",
+        "title": "Check for new issues every",
+        "type": "select",
+        "default": "15",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "15", "label": "15 minutes" },
+          { "value": "60", "label": "1 hour" }
+        ]
+      }
+    ]
+  }
+}
