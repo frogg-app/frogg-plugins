@@ -1,0 +1,151 @@
+{
+  "id": "frogg.linear",
+  "name": "Linear",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Linear for Frogg: agents read the issue behind their branch, search issues, and (when you allow it) comment, create issues and move them through workflow states. A panel lists your open assigned issues.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc", "agent.read", "workspaces.read"],
+  "contributes": {
+    "commands": [
+      { "id": "linear.verify", "title": "Linear: check API key", "description": "Verify the key and list the teams it can reach" },
+      { "id": "linear.refresh", "title": "Linear: refresh", "description": "Reload your assigned issues now" }
+    ],
+    "sessionActions": [
+      { "id": "linear.branch-issue", "title": "Show Linear issue for this branch", "icon": "ticket" }
+    ],
+    "panels": [{ "id": "linear", "title": "Linear", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "issue_current",
+        "title": "Linear issue for my branch",
+        "description": "The Linear issue whose identifier (e.g. ENG-123) is in your workspace's git branch name: title, description, state, labels, project, comments and suggested branch name."
+      },
+      {
+        "id": "issue_get",
+        "title": "Get a Linear issue",
+        "description": "One Linear issue by identifier (e.g. ENG-123) with description and comments.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "id": { "type": "string", "description": "Issue identifier, e.g. ENG-123" } },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "issue_search",
+        "title": "Search Linear issues",
+        "description": "Find issues by text and/or team, state and assignee. Open issues only unless state is given. Most recently updated first.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "Text to search for" },
+            "team": { "type": "string", "description": "Team key, e.g. ENG" },
+            "state": { "type": "string", "description": "State name (e.g. In Review) or type: triage, backlog, unstarted, started, completed, canceled" },
+            "mine": { "type": "boolean", "description": "Only issues assigned to the key owner" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          },
+          "additionalProperties": false
+        }
+      },
+      { "id": "teams_list", "title": "List Linear teams", "description": "Teams the key can reach, with their keys and workflow states in order." },
+      {
+        "id": "issue_comment",
+        "title": "Comment on a Linear issue",
+        "description": "Add a Markdown comment to an issue, e.g. a progress note or PR link. Refused unless the host owner allows agent comments.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "id": { "type": "string" }, "body": { "type": "string", "description": "Markdown" } },
+          "required": ["id", "body"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "issue_create",
+        "title": "Create a Linear issue",
+        "description": "File a new issue (e.g. a follow-up or bug found while working). Refused unless the host owner allows agents to create issues.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "description": { "type": "string", "description": "Markdown" },
+            "team": { "type": "string", "description": "Team key; default: the Default team setting" },
+            "priority": { "type": "integer", "minimum": 0, "maximum": 4, "description": "0 none, 1 urgent, 2 high, 3 medium, 4 low" },
+            "assignToMe": { "type": "boolean", "description": "Assign to the key owner" }
+          },
+          "required": ["title"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "issue_update",
+        "title": "Update a Linear issue",
+        "description": "Move an issue to another workflow state (name or type, e.g. \"In Review\" or started), or change title, description, priority or assignment to the key owner. Refused unless the host owner allows agent updates.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "state": { "type": "string" },
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "priority": { "type": "integer", "minimum": 0, "maximum": 4 },
+            "assignToMe": { "type": "boolean", "description": "true assigns to the key owner, false unassigns" }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "apiKey",
+        "title": "API key",
+        "type": "secret",
+        "required": true,
+        "description": "Linear → Settings → Account → Security & access → Personal API keys → New API key. Scopes: Read, plus Create comments / Create issues / Write only for the agent actions you turn on below. See the README."
+      },
+      {
+        "key": "defaultTeam",
+        "title": "Default team",
+        "type": "string",
+        "description": "Team key (e.g. ENG) for issues created without one."
+      },
+      {
+        "key": "agentComments",
+        "title": "Let agents comment",
+        "type": "boolean",
+        "default": true,
+        "description": "Agents may add comments to issues. Needs the Create comments (or Write) scope."
+      },
+      {
+        "key": "agentCreateIssues",
+        "title": "Let agents create issues",
+        "type": "boolean",
+        "default": false,
+        "description": "Needs the Create issues (or Write) scope."
+      },
+      {
+        "key": "agentUpdateIssues",
+        "title": "Let agents update issues",
+        "type": "boolean",
+        "default": false,
+        "description": "Change state, title, description, priority and self-assignment. Needs the Write scope."
+      },
+      {
+        "key": "pollMinutes",
+        "title": "Refresh assigned issues every",
+        "type": "select",
+        "default": "10",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "10", "label": "10 minutes" },
+          { "value": "60", "label": "1 hour" }
+        ]
+      }
+    ]
+  }
+}
