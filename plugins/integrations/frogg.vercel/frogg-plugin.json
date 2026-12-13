@@ -1,0 +1,169 @@
+{
+  "id": "frogg.vercel",
+  "name": "Vercel",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Vercel for Frogg: see projects and deployments, read build logs of failed deploys, list environment variable names, get alerts when a deployment fails, and (when allowed) deploy a preview from a workspace with the Vercel CLI. Agents get tools to inspect deployments and logs.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": [
+    "network",
+    "process.spawn",
+    "filesystem.workspace",
+    "settings.store",
+    "ui.contribute",
+    "rpc",
+    "agent.read",
+    "workspaces.read"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "vercel.verify", "title": "Vercel: check access token", "description": "Verify the token and show the account, team and project count it can reach" },
+      { "id": "vercel.refresh", "title": "Vercel: refresh", "description": "Reload recent deployments and check for failures now" }
+    ],
+    "sessionActions": [
+      { "id": "vercel.deploy-preview", "title": "Deploy preview to Vercel", "icon": "rocket" }
+    ],
+    "panels": [{ "id": "vercel", "title": "Vercel", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "projects",
+        "title": "List Vercel projects",
+        "description": "Projects the token can see (in the configured team), with framework and latest production URL.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "search": { "type": "string", "description": "Filter by project name" } },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deployments",
+        "title": "Recent Vercel deployments",
+        "description": "Latest deployments with state (READY, ERROR, BUILDING, ...), target, branch, commit and URL. Filter by project, state or target.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": { "type": "string", "description": "Project name or id; omit for the default project setting, or all projects if unset" },
+            "state": { "type": "string", "enum": ["BUILDING", "ERROR", "INITIALIZING", "QUEUED", "READY", "CANCELED"] },
+            "target": { "type": "string", "enum": ["production", "preview"] },
+            "branch": { "type": "string", "description": "Git branch" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deployment",
+        "title": "Vercel deployment details",
+        "description": "One deployment by id (dpl_...) or URL: state, error code/message, target, aliases, git metadata.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "id": { "type": "string", "description": "Deployment id or URL" } },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "build_logs",
+        "title": "Vercel build logs",
+        "description": "Build output of a deployment (by id or URL), last `lines` lines (default 200). Use it to debug a failed build.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "description": "Deployment id or URL" },
+            "lines": { "type": "integer", "minimum": 1, "maximum": 2000 },
+            "errorsOnly": { "type": "boolean", "description": "Only stderr / error lines" }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "env_list",
+        "title": "List Vercel environment variable names",
+        "description": "Names, targets and types of a project's environment variables. Values are never returned.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "project": { "type": "string", "description": "Project name or id; omit for the default project" } },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deploy",
+        "title": "Deploy to Vercel",
+        "description": "Run `vercel deploy` in your workspace and return the deployment URL. Preview by default; production only when the host owner allows it. Refused unless the host owner allows agent deploys.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string", "description": "Directory to deploy, relative to your workspace (default: the workspace root)" },
+            "production": { "type": "boolean", "description": "Deploy to production (needs Let agents deploy to production)" }
+          },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "token",
+        "title": "Access token",
+        "type": "secret",
+        "required": true,
+        "description": "vercel.com/account/settings/tokens → Create. Scope it to the one team you use and set an expiry. See the README."
+      },
+      {
+        "key": "teamId",
+        "title": "Team ID or slug",
+        "type": "string",
+        "description": "Team the token is scoped to (team_... or its slug). Empty: your personal account."
+      },
+      {
+        "key": "defaultProject",
+        "title": "Default project",
+        "type": "string",
+        "description": "Project name or id used when a tool or the panel doesn't name one. Empty: all projects."
+      },
+      {
+        "key": "agentDeploys",
+        "title": "Let agents deploy previews",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may run preview deploys from their workspace through the deploy tool."
+      },
+      {
+        "key": "agentProductionDeploys",
+        "title": "Let agents deploy to production",
+        "type": "boolean",
+        "default": false,
+        "description": "Also allow production deploys. Has no effect unless agent deploys are allowed."
+      },
+      {
+        "key": "alertOnFailure",
+        "title": "Alert on failed deployments",
+        "type": "boolean",
+        "default": true,
+        "description": "Toast when a deployment in the watched project(s) ends in ERROR."
+      },
+      {
+        "key": "pollMinutes",
+        "title": "Check deployments every",
+        "type": "select",
+        "default": "5",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "1", "label": "1 minute" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "15", "label": "15 minutes" }
+        ]
+      },
+      {
+        "key": "vercelCommand",
+        "title": "Vercel CLI command",
+        "type": "string",
+        "default": "npx --yes vercel@latest",
+        "description": "How to run the Vercel CLI for deploys; double quotes group words. Runs in the workspace directory."
+      }
+    ]
+  }
+}
