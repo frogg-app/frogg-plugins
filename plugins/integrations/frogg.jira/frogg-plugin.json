@@ -1,0 +1,160 @@
+{
+  "id": "frogg.jira",
+  "name": "Jira",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Jira Cloud for Frogg: a panel of your open issues, and agent tools to search with JQL, read issues with their comments, and (when the host owner allows it) comment, transition and create issues.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc"],
+  "contributes": {
+    "commands": [
+      { "id": "jira.verify", "title": "Jira: check credentials", "description": "Call /myself with the configured credentials and show who they act as" },
+      { "id": "jira.refresh", "title": "Jira: refresh", "description": "Reload the My issues panel now" }
+    ],
+    "panels": [{ "id": "jira", "title": "Jira", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "jira_search",
+        "title": "Search Jira issues",
+        "description": "Run a JQL query and return matching issues (key, summary, status, type, priority, assignee, updated). Example: project = ABC AND status != Done ORDER BY updated DESC.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "jql": { "type": "string", "description": "JQL query" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Max issues (default 20)" }
+          },
+          "required": ["jql"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "jira_issue",
+        "title": "Read a Jira issue",
+        "description": "One issue by key: summary, description as plain text, status, assignee, labels, parent, subtasks, links, the latest comments and the transitions available now.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "key": { "type": "string", "description": "Issue key, e.g. ABC-123" },
+            "comments": { "type": "integer", "minimum": 0, "maximum": 50, "description": "Latest comments to include (default 10)" }
+          },
+          "required": ["key"],
+          "additionalProperties": false
+        }
+      },
+      { "id": "jira_my_issues", "title": "My open Jira issues", "description": "Unresolved issues assigned to the credential's user, most recently updated first (limited to the default project when one is set)." },
+      {
+        "id": "jira_comment",
+        "title": "Comment on a Jira issue",
+        "description": "Add a plain-text comment (blank lines separate paragraphs). Refused unless the host owner allows agent writes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "key": { "type": "string" }, "body": { "type": "string" } },
+          "required": ["key", "body"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "jira_transition",
+        "title": "Move a Jira issue to another status",
+        "description": "Apply a workflow transition by transition name, target status name or transition id (see jira_issue's transitions). Refused unless the host owner allows agent writes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "key": { "type": "string" },
+            "to": { "type": "string", "description": "Transition name, status name or transition id" },
+            "comment": { "type": "string", "description": "Optional comment added after the move" }
+          },
+          "required": ["key", "to"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "jira_create_issue",
+        "title": "Create a Jira issue",
+        "description": "Create an issue (default project and type from settings). Refused unless the host owner allows agent issue creation.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "summary": { "type": "string" },
+            "description": { "type": "string", "description": "Plain text" },
+            "project": { "type": "string", "description": "Project key; default from settings" },
+            "type": { "type": "string", "description": "Issue type name, e.g. Task, Bug; default from settings" },
+            "parent": { "type": "string", "description": "Parent issue key (subtask or epic child)" },
+            "labels": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["summary"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "siteUrl",
+        "title": "Site URL",
+        "type": "string",
+        "required": true,
+        "description": "Your Jira Cloud site, e.g. https://acme.atlassian.net"
+      },
+      {
+        "key": "email",
+        "title": "Atlassian account email",
+        "type": "string",
+        "required": true,
+        "description": "Email of the account the API token belongs to. Use a dedicated bot account to limit what agents can see."
+      },
+      {
+        "key": "apiToken",
+        "title": "API token",
+        "type": "secret",
+        "required": true,
+        "description": "id.atlassian.com → Security → API tokens. Prefer 'Create API token with scopes' (Jira: read:jira-work, read:jira-user; add write:jira-work only for writes). See the README."
+      },
+      {
+        "key": "cloudId",
+        "title": "Cloud ID (scoped tokens)",
+        "type": "string",
+        "description": "Required for scoped API tokens, which only work through api.atlassian.com. Find it at <site>/_edge/tenant_info. Leave empty for a classic token."
+      },
+      {
+        "key": "defaultProject",
+        "title": "Default project key",
+        "type": "string",
+        "description": "Used by My issues and by issue creation when no project is given, e.g. ABC."
+      },
+      {
+        "key": "defaultIssueType",
+        "title": "Default issue type",
+        "type": "string",
+        "default": "Task"
+      },
+      {
+        "key": "agentWrites",
+        "title": "Let agents comment and transition",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may add comments and move issues between statuses. Reading is always allowed."
+      },
+      {
+        "key": "agentCreate",
+        "title": "Let agents create issues",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "pollMinutes",
+        "title": "Refresh My issues every",
+        "type": "select",
+        "default": "10",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "10", "label": "10 minutes" },
+          { "value": "30", "label": "30 minutes" }
+        ]
+      }
+    ]
+  }
+}
