@@ -1,0 +1,154 @@
+{
+  "id": "frogg.netlify",
+  "name": "Netlify",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Netlify for Frogg: deploy a workspace's built output as a draft preview (or to production, when allowed), trigger builds, and watch deploy status with alerts on failed deploys. Agents get tools to list sites and deploys, read deploy errors, deploy previews and list environment variable names.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": [
+    "network",
+    "filesystem.workspace",
+    "settings.store",
+    "ui.contribute",
+    "rpc",
+    "agent.read",
+    "workspaces.read"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "netlify.verify", "title": "Netlify: check access token", "description": "Verify the token and list the sites it can reach" },
+      { "id": "netlify.refresh", "title": "Netlify: refresh", "description": "Reload recent deploys of watched sites and check for failures now" }
+    ],
+    "sessionActions": [
+      { "id": "netlify.deploy-preview", "title": "Deploy draft preview to Netlify", "icon": "rocket" }
+    ],
+    "panels": [{ "id": "netlify", "title": "Netlify", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "sites",
+        "title": "List Netlify sites",
+        "description": "Sites the token can reach, with id, name, URL, repo and the state of the published deploy."
+      },
+      {
+        "id": "deploys",
+        "title": "Recent Netlify deploys",
+        "description": "Latest deploys of a site (name or id; default: the configured site) with state, context, branch, URLs and error message.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": { "type": "string", "description": "Site name, domain or id" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deploy_status",
+        "title": "Netlify deploy status",
+        "description": "One deploy by id: state, error message, summary of changes, URLs and timings. Use after deploy or trigger_build to see whether it finished.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "id": { "type": "string" } },
+          "required": ["id"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "deploy",
+        "title": "Deploy a directory to Netlify",
+        "description": "Upload a built directory from your workspace (default: the Publish directory setting) as a draft deploy and return its preview URL. Only changed files are uploaded. production=true publishes it live and needs the separate production setting. Refused unless the host owner allows agent deploys.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": { "type": "string", "description": "Site name, domain or id (default: the Default site setting)" },
+            "path": { "type": "string", "description": "Built directory relative to the workspace, e.g. dist" },
+            "alias": { "type": "string", "description": "Draft only: stable preview subdomain prefix, e.g. my-feature" },
+            "title": { "type": "string", "description": "Deploy message shown in Netlify" },
+            "production": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "trigger_build",
+        "title": "Trigger a Netlify build",
+        "description": "Start a build of a site's linked repository on Netlify. Refused unless the host owner allows agent deploys.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "site": { "type": "string" },
+            "clearCache": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "env_list",
+        "title": "List Netlify environment variable names",
+        "description": "Environment variable keys of a site with their scopes and deploy contexts. Values are never returned.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "site": { "type": "string" } },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "apiToken",
+        "title": "Personal access token",
+        "type": "secret",
+        "required": true,
+        "description": "app.netlify.com → User settings → Applications → Personal access tokens → New access token. Netlify tokens carry the full access of the user that creates them; see the README."
+      },
+      {
+        "key": "defaultSite",
+        "title": "Default site",
+        "type": "string",
+        "description": "Site name, domain or id used when a deploy or tool doesn't name one."
+      },
+      {
+        "key": "publishDir",
+        "title": "Publish directory",
+        "type": "string",
+        "default": "dist",
+        "description": "Built directory, relative to the workspace, uploaded by deploys."
+      },
+      {
+        "key": "agentDeploys",
+        "title": "Let agents deploy",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may upload draft deploys and trigger builds. Reading sites and deploys is always allowed."
+      },
+      {
+        "key": "agentProductionDeploys",
+        "title": "Let agents deploy to production",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may publish deploys live (needs Let agents deploy too). Off: agents get draft previews only."
+      },
+      {
+        "key": "watchSites",
+        "title": "Watched sites",
+        "type": "string",
+        "description": "Comma-separated site names for the panel and failed-deploy alerts. Empty: the default site."
+      },
+      {
+        "key": "pollMinutes",
+        "title": "Check deploys every",
+        "type": "select",
+        "default": "5",
+        "options": [
+          { "value": "0", "label": "Never" },
+          { "value": "2", "label": "2 minutes" },
+          { "value": "5", "label": "5 minutes" },
+          { "value": "15", "label": "15 minutes" }
+        ]
+      }
+    ]
+  }
+}
