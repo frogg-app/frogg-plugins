@@ -1,0 +1,165 @@
+{
+  "id": "frogg.notion",
+  "name": "Notion",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Notion for Frogg: agents search and read the pages and databases you share with the integration (specs, runbooks, task boards), query databases, and, when you allow it, create pages, append notes, update task properties and comment. Log a session to Notion from the session menu.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "ui.contribute", "rpc", "agent.read"],
+  "contributes": {
+    "commands": [
+      { "id": "notion.verify", "title": "Notion: check integration token", "description": "Verify the token and count the pages and databases shared with the integration" }
+    ],
+    "sessionActions": [
+      { "id": "notion.log-session", "title": "Log session to Notion", "icon": "book" }
+    ],
+    "agentTools": [
+      {
+        "id": "search",
+        "title": "Search Notion",
+        "description": "Search pages and databases shared with the Frogg integration by title. Returns ids, titles and URLs, most recently edited first.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "Title text; empty lists recent items" },
+            "type": { "type": "string", "enum": ["page", "database"] },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "read_page",
+        "title": "Read a Notion page",
+        "description": "Read a page as Markdown with its properties (up to 400 blocks, two levels of nesting). Given a database id, returns its property schema and select options instead.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": { "type": "string", "description": "Page or database id or URL" },
+            "children": { "type": "boolean", "description": "false: properties only" }
+          },
+          "required": ["page"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "query_database",
+        "title": "Query a Notion database",
+        "description": "Rows of a database with flattened property values. filter and sorts use Notion's database query syntax. Defaults to the configured Tasks database.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "database": { "type": "string", "description": "Database id or URL; omit for the Tasks database" },
+            "filter": { "type": "object", "description": "Notion filter, e.g. {\"property\":\"Status\",\"status\":{\"equals\":\"In progress\"}}" },
+            "sorts": { "type": "array", "items": { "type": "object" } },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "cursor": { "type": "string", "description": "nextCursor from a previous call" }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "create_page",
+        "title": "Create a Notion page",
+        "description": "Create a page under a parent page, or a row in a database (properties as plain values: text, number, select/status name, multi_select list, date 'start[/end]', checkbox, url). Body from Markdown. Refused unless the host owner allows agent writes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "parent": { "type": "string", "description": "Parent page id or URL; omit for the default parent page" },
+            "database": { "type": "string", "description": "Database id or URL, to add a row instead" },
+            "title": { "type": "string" },
+            "markdown": { "type": "string", "description": "Headings, lists, to-dos, quotes, code fences, dividers" },
+            "properties": { "type": "object", "description": "Database rows only: property name → plain value" }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "append_to_page",
+        "title": "Append to a Notion page",
+        "description": "Append Markdown to the end of a page. Refused unless the host owner allows agent writes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": { "type": "string" },
+            "markdown": { "type": "string" }
+          },
+          "required": ["page", "markdown"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "update_properties",
+        "title": "Update a Notion database row",
+        "description": "Set properties of a database row (e.g. Status, Assignee-free fields, dates) from plain values. Refused unless the host owner allows agent writes.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": { "type": "string", "description": "Row page id or URL" },
+            "properties": { "type": "object" }
+          },
+          "required": ["page", "properties"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "add_comment",
+        "title": "Comment on a Notion page",
+        "description": "Add a page-level comment. Refused unless the host owner allows agent comments.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "page": { "type": "string" },
+            "text": { "type": "string", "maxLength": 2000 }
+          },
+          "required": ["page", "text"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "apiToken",
+        "title": "Integration token",
+        "type": "secret",
+        "required": true,
+        "description": "notion.so/profile/integrations → New integration (Internal) → Internal Integration Secret (ntn_… or secret_…). Then share pages with it (page ⋯ → Connections). The README lists the capabilities to tick."
+      },
+      {
+        "key": "defaultParentId",
+        "title": "Default parent page",
+        "type": "string",
+        "description": "Page id or URL where new pages and session logs go when none is given."
+      },
+      {
+        "key": "tasksDatabaseId",
+        "title": "Tasks database",
+        "type": "string",
+        "description": "Database id or URL used by query_database by default; session logs become rows here when set."
+      },
+      {
+        "key": "agentWrites",
+        "title": "Let agents edit Notion",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may create pages, append content and update database rows. Reading is always allowed."
+      },
+      {
+        "key": "agentComments",
+        "title": "Let agents comment",
+        "type": "boolean",
+        "default": false,
+        "description": "Agents may add page comments."
+      },
+      {
+        "key": "allowedRoots",
+        "title": "Writable roots",
+        "type": "string",
+        "description": "Comma-separated page or database ids/URLs. Agent writes and comments are limited to these and their descendants. Empty: anything shared with the integration."
+      }
+    ]
+  }
+}
