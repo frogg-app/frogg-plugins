@@ -1,0 +1,121 @@
+{
+  "id": "frogg.figma",
+  "name": "Figma",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Lets agents read Figma files for implementation: page and frame structure, node properties, styles and variables, and image exports. Agents can post mockup and screenshot notes back as file comments.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": ["network", "settings.store", "rpc"],
+  "contributes": {
+    "agentTools": [
+      {
+        "id": "figma_file",
+        "title": "Read a Figma file's structure",
+        "description": "Pages and frames of a Figma file (name, id, type, size) down to a depth. Accepts a file key or a figma.com URL. Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file": { "type": "string", "description": "File key or figma.com/design|file URL" },
+            "depth": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Tree depth (default 2: pages and top-level frames)" }
+          },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "figma_nodes",
+        "title": "Inspect Figma nodes",
+        "description": "Properties of specific nodes for implementation: size, layout (auto-layout, padding, gap), fills, strokes, radii, effects, text and type styles, and bound style/variable ids. A URL with ?node-id= works as the file. Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file": { "type": "string", "description": "File key or URL" },
+            "nodeIds": { "type": "array", "items": { "type": "string" }, "maxItems": 20, "description": "Node ids like 12:34 (defaults to the URL's node-id)" },
+            "depth": { "type": "integer", "minimum": 0, "maximum": 6, "description": "Child depth to include (default 2)" }
+          },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "figma_export",
+        "title": "Export Figma nodes as images",
+        "description": "Renders nodes to PNG, JPG, SVG or PDF and returns short-lived download URLs (fetch them with curl to compare against your implementation). Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file": { "type": "string" },
+            "nodeIds": { "type": "array", "items": { "type": "string" }, "maxItems": 20 },
+            "format": { "type": "string", "enum": ["png", "jpg", "svg", "pdf"] },
+            "scale": { "type": "number", "minimum": 0.5, "maximum": 4 }
+          },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "figma_tokens",
+        "title": "Read Figma styles and variables",
+        "description": "Published color, text, effect and grid styles, and local variables (design tokens) with their per-mode values. Variables need an Enterprise plan; without it only styles are returned. Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "file": { "type": "string" } },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "figma_comments",
+        "title": "Read Figma comments",
+        "description": "Comments on a Figma file, newest first, with the node they are pinned to. Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "file": { "type": "string" } },
+          "required": ["file"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "figma_comment",
+        "title": "Comment on a Figma file",
+        "description": "Posts a comment, optionally pinned to a node, e.g. to hand back a screenshot or mockup of the implementation. Figma's API cannot upload images, so pass imageUrl (a URL the reviewer can open) and it is linked in the comment. Refused when the host owner turned commenting off.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "file": { "type": "string" },
+            "message": { "type": "string", "maxLength": 4000 },
+            "nodeId": { "type": "string", "description": "Pin the comment to this node" },
+            "imageUrl": { "type": "string", "description": "Screenshot or mockup URL to link" }
+          },
+          "required": ["file", "message"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "accessToken",
+        "title": "Personal access token",
+        "type": "secret",
+        "required": true,
+        "description": "Figma → Settings → Security → Personal access tokens. Scopes: file_content:read, file_comments:read, file_comments:write; add file_variables:read for tokens (Enterprise)."
+      },
+      {
+        "key": "allowedFiles",
+        "title": "Files agents may read",
+        "type": "string",
+        "description": "Comma-separated file keys or URLs. Empty means any file the token can open."
+      },
+      {
+        "key": "allowComments",
+        "title": "Let agents post comments",
+        "type": "boolean",
+        "default": true,
+        "description": "Comments are posted as the token's owner."
+      }
+    ]
+  }
+}

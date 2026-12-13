@@ -1,0 +1,103 @@
+{
+  "id": "frogg.asana",
+  "name": "Asana",
+  "version": "0.1.0",
+  "apiVersion": 2,
+  "scope": "daemon",
+  "description": "Two-way sync between a Frogg project's to-dos and an Asana project (tasks, status, comments). Start an agent from an Asana task and get its result back as a task comment.",
+  "author": "Frogg",
+  "homepage": "https://frogg.app/docs/",
+  "entry": { "daemon": "dist/daemon.js" },
+  "capabilities": [
+    "network",
+    "settings.store",
+    "ui.contribute",
+    "rpc",
+    "agent.read",
+    "agent.manage",
+    "workspaces.read",
+    "todos.read",
+    "todos.write"
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "asana.sync", "title": "Asana: sync now", "description": "Push to-dos to Asana and read task edits and comments back" },
+      { "id": "asana.unlink", "title": "Asana: forget task links", "description": "Clears the to-do ↔ task map; the next sync relinks by title" }
+    ],
+    "panels": [{ "id": "asana", "title": "Asana", "kind": "markdown" }],
+    "agentTools": [
+      {
+        "id": "asana_task",
+        "title": "Read the linked Asana task",
+        "description": "The Asana task this agent was started from (or a task gid in the synced project): name, notes, status and recent comments. Read-only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "taskGid": { "type": "string", "description": "Task gid; must belong to the synced Asana project" } },
+          "required": ["taskGid"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "settings": [
+      {
+        "key": "accessToken",
+        "title": "Personal access token",
+        "type": "secret",
+        "required": true,
+        "description": "Asana → My settings → Apps → Developer apps → Create new token. Acts as you."
+      },
+      {
+        "key": "asanaProject",
+        "title": "Asana project",
+        "type": "string",
+        "required": true,
+        "description": "Project gid, or the project URL (https://app.asana.com/0/<gid>/...)."
+      },
+      {
+        "key": "froggProject",
+        "title": "Frogg project",
+        "type": "string",
+        "required": true,
+        "description": "Name or id of the Frogg project whose to-dos are synced."
+      },
+      {
+        "key": "syncComments",
+        "title": "Sync comments",
+        "type": "boolean",
+        "default": true,
+        "description": "Asana task comments become to-do notes; to-do progress notes become task comments."
+      },
+      {
+        "key": "startAgents",
+        "title": "Start agents from Asana",
+        "type": "boolean",
+        "default": true,
+        "description": "A task comment starting with @frogg starts an agent on that task; its final answer is posted back as a comment. Needs remote control for this plugin."
+      },
+      {
+        "key": "allowedUsers",
+        "title": "Asana users allowed to start agents",
+        "type": "string",
+        "description": "Comma-separated emails or user gids. Empty means only the token's owner."
+      },
+      {
+        "key": "provider",
+        "title": "Agent provider",
+        "type": "string",
+        "default": "claude",
+        "description": "Provider id for agents started from Asana."
+      },
+      {
+        "key": "pollSeconds",
+        "title": "Check Asana for changes every",
+        "type": "select",
+        "default": "60",
+        "options": [
+          { "value": "30", "label": "30 seconds" },
+          { "value": "60", "label": "1 minute" },
+          { "value": "300", "label": "5 minutes" }
+        ]
+      }
+    ]
+  }
+}
