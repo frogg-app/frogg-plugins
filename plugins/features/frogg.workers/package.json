@@ -1,0 +1,8 @@
+{
+  "name": "frogg.workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash build.sh"
+  }
+}

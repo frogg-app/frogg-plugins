@@ -1,0 +1,4 @@
+# From frogg-app/frogg; see build.sh.
+/dist
+/assets
+/README.md

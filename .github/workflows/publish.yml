@@ -44,6 +44,11 @@ jobs:
           --commit "${{ github.sha }}"
           --name "${{ vars.PLUGIN_REPO_NAME || github.repository }}"
           --out out/index.json
+      # Hosts can only go back to a version the index still lists.
+      - name: Keep the versions already published
+        env:
+          PLUGIN_REPO_PUBLIC_KEY: ${{ vars.PLUGIN_REPO_PUBLIC_KEY }}
+        run: node scripts/keep-versions.mjs out "${{ steps.pages.outputs.base_url }}"
       - name: Sign both indexes
         env:
           PLUGIN_REPO_SIGNING_KEY: ${{ secrets.PLUGIN_REPO_SIGNING_KEY }}
