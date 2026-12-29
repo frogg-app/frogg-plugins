@@ -2,7 +2,7 @@
 # The source of this plugin is plugins/workers in frogg-app/frogg. This builds it at the commit below;
 # needs Docker. To release: set the commit, copy its frogg-plugin.json here (its version must be new).
 set -euo pipefail
-commit=436406f888b6bd1f7b0129f8999e9529ab0aa728
+commit=da7dd0738689a2b7caefcaf22343376a7017a335
 cd "$(dirname "$0")"
 root=$(cd ../../.. && pwd)
 

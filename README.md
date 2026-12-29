@@ -94,8 +94,9 @@ A plugin's source can also live elsewhere: `plugins/features/frogg.workers` hold
 that builds `plugins/workers` of `frogg-app/frogg` at a pinned commit. It needs Docker.
 
 Develop against a running host with developer mode on: `frogg plugins link plugins/<category>/<id>`.
-Bump `version` in `frogg-plugin.json` for every release. Each deploy replaces the Pages site, so
-the index lists only the version currently on `main`; hosts on older versions are offered the update.
+Bump `version` in `frogg-plugin.json` for every release. Each deploy carries over the versions published
+before, so hosts are offered the update and can also go back. Never change what a published version
+contains.
 
 ## What gets published
 
