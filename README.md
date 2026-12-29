@@ -89,6 +89,9 @@ The scaffold builds as generated: it carries its own copy of the API types in
 `types/frogg-plugin-api.d.ts`. To share the repo-wide copy instead, delete that folder and make
 `tsconfig.json` extend `../../../tsconfig.base.json`.
 
+A plugin's source can also live elsewhere: `plugins/features/frogg.workers` holds only its manifest and a build script
+that builds `plugins/workers` of `frogg-app/frogg` at a pinned commit. It needs Docker.
+
 Develop against a running host with developer mode on: `frogg plugins link plugins/<category>/<id>`.
 Bump `version` in `frogg-plugin.json` for every release. Each deploy replaces the Pages site, so
 the index lists only the version currently on `main`; hosts on older versions are offered the update.

@@ -33,5 +33,6 @@ jobs:
           --categories categories.json
           --tarballs out
           --base-url https://example.invalid/
+          --name "${{ github.repository }}"
           --commit "${{ github.sha }}"
           --out out/index.json
