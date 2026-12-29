@@ -13,6 +13,7 @@ plugins/<category>/<id>/        one plugin; directory name must equal the manife
   src/
 scripts/fetch-frogg.sh          installs the frogg CLI and plugin API types into .frogg/
 scripts/build-all.sh            builds and packs every plugin into out/ (needs frogg on PATH)
+scripts/keep-versions.mjs       carries the versions already published into the new index
 .github/workflows/publish.yml   main: build, pack, index, sign, verify, deploy to Pages
 .github/workflows/pr.yml        PRs: typecheck, build, validate manifests, unsigned index
 ```
