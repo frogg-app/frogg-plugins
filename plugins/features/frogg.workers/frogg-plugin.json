@@ -1,13 +1,20 @@
 {
   "id": "frogg.workers",
   "name": "Frogg Workers",
-  "version": "0.6.0",
+  "version": "0.9.2",
   "apiVersion": 2,
   "scope": "daemon",
   "description": "Lend a computer's idle CPU and GPU to this host. Browser tests, and builds and CI jobs if its owner allows them, run in a sandbox on that computer, and its owner sets the limits. This host has to run Linux on x64.",
   "author": "Frogg",
   "entry": { "daemon": "dist/daemon.js" },
-  "capabilities": ["rpc", "ui.contribute", "settings.store", "network", "process.spawn"],
+  "capabilities": [
+    "rpc",
+    "ui.contribute",
+    "settings.store",
+    "network",
+    "process.spawn",
+    "workspaces.read"
+  ],
   "contributes": {
     "commands": [{ "id": "workers.status", "title": "Frogg Workers: show status" }],
     "panels": [
@@ -16,6 +23,7 @@
       { "id": "ci-answer", "title": "Allow or block a CI system", "kind": "form" },
       { "id": "tools", "title": "Tools for sandboxes", "kind": "list" },
       { "id": "download", "title": "Get Frogg Worker", "kind": "list" },
+      { "id": "pair", "title": "Pair a PC", "kind": "list" },
       { "id": "add", "title": "Set it up", "kind": "markdown" }
     ],
     "tabs": [
@@ -27,7 +35,7 @@
       },
       { "id": "ci", "title": "CI jobs", "panels": ["ci", "ci-answer"] },
       { "id": "tools", "title": "Build tools", "panels": ["tools"] },
-      { "id": "install", "title": "Install", "panels": ["add", "download"] },
+      { "id": "install", "title": "Install", "panels": ["pair", "add", "download"] },
       "settings"
     ],
     "agentTools": [
@@ -54,7 +62,7 @@
         "key": "address",
         "title": "Address of this host",
         "type": "string",
-        "description": "What other computers use to reach this host, such as 192.168.1.20. Empty: found automatically."
+        "description": "What other computers use to reach this host, such as 192.168.1.20. For computers elsewhere, https:// and the name of a tunnel that leads to the port for workers. Empty: found automatically."
       },
       {
         "key": "port",
@@ -80,7 +88,7 @@
         "key": "githubToken",
         "title": "GitHub token",
         "type": "secret",
-        "description": "Needs write access to administration, to add runners, and read access to actions. It stays on this host. Empty: uses gh's sign-in here."
+        "description": "Needs write access to administration, to add runners, and to variables, to say whether a worker is free, and read access to actions. It stays on this host. Empty: uses gh's sign-in here."
       },
       {
         "key": "ciAllow",
